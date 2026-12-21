@@ -22,6 +22,10 @@
 #define DECK_PLASMA     13
 #define DECK_ERRATIC    14
 
+// Card deck sheet inside Balatro.exe: the standard art, or the High Contrast one (8BitDeck_opt2.png,
+// same size and layout). Chosen once at startup, which is why the option applies on the next launch.
+const char *deck_texture_path(bool high_contrast);
+
 #define HINT_DECK_LENGTH 4
 
 struct DeckDef

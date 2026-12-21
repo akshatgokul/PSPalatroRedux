@@ -239,6 +239,10 @@ int test_decks(void)
         }
     }
 
+    // High Contrast Cards swaps the deck sheet; both paths stay inside the archive's 1x textures
+    TEST_ASSERT_STR_EQ(deck_texture_path(false), "resources/textures/1x/8BitDeck.png");
+    TEST_ASSERT_STR_EQ(deck_texture_path(true), "resources/textures/1x/8BitDeck_opt2.png");
+
     if (g_test_failures == 0) printf("test_decks: OK\n");
     return g_test_failures;
 }

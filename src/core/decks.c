@@ -258,3 +258,8 @@ double deck_spectral_rate(const struct GameState *state)
 {
     return (state->selected_deck == DECK_GHOST) ? 2.0 : 0.0;
 }
+
+const char *deck_texture_path(bool high_contrast)
+{
+    return high_contrast ? "resources/textures/1x/8BitDeck_opt2.png" : "resources/textures/1x/8BitDeck.png";
+}

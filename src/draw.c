@@ -102,7 +102,11 @@ bool game_init_draw()
     if ((tex_enhancers = graphics_load_texture_from_archive_16bit("resources/textures/1x/Enhancers.png", 0, 0)) < 0) return false;
 
     game_draw_loading_text("Loading deck texture", COLOR_WHITE, COLOR_BLACK);
-    struct Image deck_image = graphics_load_image_from_archive("resources/textures/1x/8BitDeck.png");
+    struct Image deck_image = graphics_load_image_from_archive(deck_texture_path(g_settings.high_contrast));
+    if (deck_image.data == NULL && g_settings.high_contrast)    // an archive without the High Contrast sheet
+    {
+        deck_image = graphics_load_image_from_archive(deck_texture_path(false));
+    }
     if (deck_image.data == NULL) return false;
     game_draw_loading_text("Creating deck texture 0", COLOR_WHITE, COLOR_BLACK);
     tex_deck = graphics_load_texture_from_image_16bit(&deck_image, 0, 0);

@@ -6,7 +6,7 @@ listed here aims to match the game and the
 
 ## Game rules
 
-- **Version.** Rules and values follow the wiki for Update 1.0.1. The
+- **Version.** Rules and values follow the wiki for Update 1.0.1f. The
   updates after 1.0.1f added face card packs (Friends of Jimbo, not in this
   port) and an option to show stake stickers on jokers, which is not in this
   port either. The `Balatro.exe` the game reads its assets from is v1.0.0n,
@@ -22,8 +22,9 @@ listed here aims to match the game and the
   Sun, World) accept 1 to N selected cards.
 - **Score display** shows comma-grouped integers below 1e11 and `1.23e12`
   style above. X-mult popups use `%g`.
-- **Ante 39 on scaling 3** is capped at `DBL_MAX`. Chips times Mult saturates
-  to infinity past about 1.8e308, which always beats the blind.
+- **Ante 39 and later** (on all three scalings) have their blind score capped
+  at `DBL_MAX`. Chips times Mult saturates to infinity past about 1.8e308,
+  which always beats the blind.
 
 ## Saves
 
@@ -46,7 +47,8 @@ listed here aims to match the game and the
   the title screen and drops any active run. P1 is the old single save, so existing saves and the
   legacy import belong to P1. P2 and P3 use `save1.dat` / `profile1.dat` and
   `save2.dat` / `profile2.dat` only as the fallback when the utility fails.
-  Settings and unlocks from Options are shared by all profiles.
+  Settings from Options (including Unlock All) are shared by all profiles;
+  stake unlock progress is kept per profile.
 - Saves use the native Saved Data Utility in
   `ms0:/PSP/SAVEDATA/PSPALATRO000N/SAVE.BIN`, N = 0 to 2 for P1 to P3
   (PPSSPP: `<memstick>/PSP/SAVEDATA/PSPALATRO000N/`). One checksummed file holds the
@@ -59,7 +61,8 @@ listed here aims to match the game and the
 - The pause menu has no "restart with the same seed" entry. Use New Run and
   type the seed.
 - **High Contrast Cards** applies on the next launch, because the deck texture
-  is loaded once at startup.
+  is loaded once at startup. It loads `8BitDeck_opt2.png` from `Balatro.exe`
+  and falls back to the standard sheet if the archive does not have it.
 - **Unlock All** (default on) makes every deck and stake selectable. With it
   off, stakes unlock one at a time. Decks, jokers and vouchers are never
   locked.
@@ -69,8 +72,8 @@ listed here aims to match the game and the
 - `editions.png` must be in the game folder. Without it the game prints
   `Error loading "editions.png"` and stops on a black screen, which looks like
   a hang.
-- The first launch takes a few minutes under emulation while the textures are
-  decoded. Later launches read the cache.
+- The first launch is slower while the textures are decoded into `cache/`
+  (about 14 MB). Later launches read the cache.
 - The `Balatro.exe` archive stays open for the whole run. Closing it stalls
   the emulated PSP.
 - `make DEBUG=1` builds show an FPS and pad overlay (SELECT hides it).
