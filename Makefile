@@ -23,7 +23,10 @@ OBJS = src/main.o \
        src/save_utility.o \
        media/pspalatro_icon.o \
        media/pspalatro_pic.o \
-       src/core/rng.o \n       src/core/ljrng.o \n       src/core/balapool.o \n       src/core/pool_data.o \
+       src/core/rng.o \
+       src/core/ljrng.o \
+       src/core/balapool.o \
+       src/core/pool_data.o \
        src/core/hands.o \
        src/core/format.o \
        src/core/shop.o \
