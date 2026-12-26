@@ -60,14 +60,14 @@ CFLAGS += -DAUTOPLAY
 endif
 ifeq ($(AUTOTEST),1)
 CFLAGS += -DAUTOTEST
-OBJS += src/selftest.o
+OBJS += src/selftest.o src/core/parity_dump.o
 endif
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
 ASFLAGS = $(CFLAGS)
 
 # Seed parity needs IEEE-exact doubles: -Ofast reorders them and changes every roll.
 PARITY_CFLAGS = -O2 -fno-fast-math -ffp-contract=off
-src/core/ljrng.o src/core/balapool.o src/core/pool_data.o src/core/seedrun.o: CFLAGS += $(PARITY_CFLAGS)
+src/core/ljrng.o src/core/balapool.o src/core/pool_data.o src/core/seedrun.o src/core/parity_dump.o: CFLAGS += $(PARITY_CFLAGS)
 
 LIBDIR =
 LIBS = -lpspgum -lpspgu -lpspdmac -lpsppower -lpspaudiolib -lpspaudio -lpsputility -lvorbisenc -lvorbisfile -lvorbis -logg -lzip -lz -lbz2 -llzma -lmbedcrypto

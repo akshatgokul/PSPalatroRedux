@@ -7,6 +7,7 @@
 #include "selftest.h"
 #include "core/audio_mix.h"
 #include "core/blinds.h"
+#include "core/parity_dump.h"
 
 #include <setjmp.h>
 
@@ -960,6 +961,14 @@ void selftest_run()
         { "run", DECK_TYPE_COUNT * STAKE_COUNT, case_run },
         { "stress", 8, case_stress },
     };
+
+    // RNG primitives on this CPU (software doubles): diffed against the host dump by scripts/check_psp_parity.py
+    FILE *parity = fopen("parity_dump.txt", "w");
+    if (parity)
+    {
+        parity_dump(parity);
+        fclose(parity);
+    }
 
     g_log = fopen(LOG_FILE, "w");
     FILE *timing = fopen(TIMING_FILE, "w");
