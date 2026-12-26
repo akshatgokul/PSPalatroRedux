@@ -65,7 +65,7 @@ CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
 ASFLAGS = $(CFLAGS)
 
 # Seed parity needs IEEE-exact doubles: -Ofast reorders them and changes every roll.
-PARITY_CFLAGS = -O2 -fno-fast-math -ffp-contract=off
+PARITY_CFLAGS = -O2 -fno-fast-math -ffp-contract=off -Isrc
 src/core/ljrng.o src/core/balapool.o src/core/pool_data.o: CFLAGS += $(PARITY_CFLAGS)
 
 LIBDIR =
