@@ -21,3 +21,6 @@ save.dat
 profile.dat
 
 /ppsspp_smoke.png
+
+# Big oracle output (35 MB): local only; regenerate with tools/oracle/make_golden.sh
+/tests/parity/golden/*.jsonl
