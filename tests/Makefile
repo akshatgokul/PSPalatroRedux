@@ -4,9 +4,10 @@
 # on the host. tools/run_all.py is the strict build (warnings, coverage, data audit).
 
 CC = gcc
-CFLAGS = -w -O2 -std=gnu99 -Ipsp_stub
+CFLAGS = -w -O2 -std=gnu99 -msse2 -mfpmath=sse -ffp-contract=off -Ipsp_stub
 
 CORE = ../src/core/rng.c \
+       ../src/core/ljrng.c \
        ../src/core/hands.c \
        ../src/core/format.c \
        ../src/core/shop.c \
