@@ -127,7 +127,9 @@ static int negative_consumables()
 static void check_invariants(const char *where)
 {
     char bad[160] = "";
+    // Gold Stake Rental Jokers take $3 each at round end with no floor (as the game's ease_dollars): debt is legal there
     int min_wealth = game_util_has_joker_type(JOKER_TYPE_CREDIT_CARD) ? -20 : 0;
+    if (GS.selected_stake == STAKE_GOLD) min_wealth -= STAKE_RENTAL_FEE * MAX_JOKERS;
     size_t memory = (size_t)g_allocated_graphic_bytes + audio_allocated_bytes();
 
     if (GS.wealth < min_wealth) snprintf(bad, sizeof(bad), "wealth %d < %d", GS.wealth, min_wealth);

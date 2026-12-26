@@ -49,8 +49,14 @@ Not every rule matches the original. Known gaps are listed in
 - Values follow [Update 1.0.1f](https://balatrowiki.org/w/Update_1.0.1f):
   ante score tables, stake stickers, planet levels, and joker costs, rarities
   and effects.
-- Host tests: 28 suites, 595 cases. In-engine self-tests in PPSSPP: 9957
+- Host tests: 29 suites, 604 cases. In-engine self-tests in PPSSPP: 9959
   checks, 0 failures.
+- Seed parity with Balatro 1.0.0n-FULL (same seed, same run): the LuaJIT
+  random generator, pseudohash and pseudoseed, and every shop, pack, boss,
+  tag, voucher and in-round roll are checked against the real game's Lua (run
+  headless), and the generator on the emulated PSP CPU
+  (`scripts/check_psp_parity.ps1`). Not yet run on real PSP hardware. Saves
+  from before this change are not loaded.
 
 ## Install
 
@@ -157,7 +163,7 @@ tested on the host with plain GCC:
 mingw32-make -C tests      # or the tests Makefile
 ```
 
-The tests cover poker hand evaluation, the seeded RNG streams, shop pricing,
+The tests cover poker hand evaluation, the seeded RNG and draw logic, shop pricing,
 cash-out, jokers, stakes, challenges and save serialization.
 
 ## Release checklist

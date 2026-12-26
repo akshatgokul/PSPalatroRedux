@@ -21,8 +21,13 @@ $shots = Join-Path $repo "out\selftest_shots"
 $Instances = [math]::Max(1, [math]::Min(4, $Instances))      # RAM: ~0.4 GB per emulator
 
 if (-not $NoBuild) {
+    $buildStart = Get-Date
     & "C:\Program Files\Git\usr\bin\sh.exe" (Join-Path $PSScriptRoot "build_autotest.sh") $repo
     if ($LASTEXITCODE -ne 0) { Write-Host "BUILD FAILED"; exit 1 }
+    # Git's sh once wrote EBOOT_autoplay.PBP and left an old EBOOT_autotest.PBP in place: never run a stale one.
+    if (-not (Test-Path $eboot) -or (Get-Item $eboot).LastWriteTime -lt $buildStart) {
+        Write-Host "BUILD DID NOT PRODUCE A NEW $eboot (run: sh scripts/build_autotest.sh <repo>, then use -NoBuild)"; exit 1
+    }
 }
 if (-not (Test-Path $eboot)) { throw "EBOOT not found: $eboot (run without -NoBuild)" }
 if (Test-Path $shots) { Remove-Item $shots -Recurse -Force }
