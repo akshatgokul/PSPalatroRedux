@@ -59,6 +59,7 @@ TESTS = test_main.c \
         test_game.c \
         test_robust.c \
         test_rates.c \
+        test_rules_101o.c \
         test_reorder.c \
         test_persist.c \
         test_audit.c \

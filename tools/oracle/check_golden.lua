@@ -28,7 +28,10 @@ for _, path in ipairs(arg) do
     end
     count[e.ev] = (count[e.ev] or 0) + 1
     if e.ev == 'round_start' then antes[e.ante] = (antes[e.ante] or 0) + 1 end
-    if e.ev == 'shop' then assert(#e.jokers >= 2 and #e.boosters == 2, 'shop '..where) end
+    if e.ev == 'shop' then
+      if count.shop == 1 then assert(e.boosters[1].key:find('^p_buffoon_normal_[12]$'), 'first pack '..where) end
+      assert(#e.jokers >= 2 and #e.boosters == 2, 'shop '..where)
+    end
     for i, r in ipairs(e.rng) do
       calls = calls + 1
       local at = where..' rng '..i..' '..r.k

@@ -290,6 +290,11 @@ int hands_evaluate(struct Card *cards[], int card_count, const struct HandEvalFl
     }
 
     match_clear(&out->two_pair);
+    if (pairs.count == 1 && triples.count == 1)     // misc_functions.lua:479: a Full House contains a Two Pair
+    {
+        out->two_pair = pairs.groups[0];
+        for (int i = 0; i < triples.groups[0].count; i++) match_add(&out->two_pair, triples.groups[0].cards[i]);
+    }
     if (pairs.count == 2)
     {
         for (int i = 0; i < pairs.groups[0].count; i++) match_add(&out->two_pair, pairs.groups[0].cards[i]);

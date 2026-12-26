@@ -351,9 +351,8 @@ static void test_rate_standard_pack(void)
 }
 
 // ---------------------------------------------------------------------------
-// 4. Sticker rates per stake (balatro_src/functions/common_events.lua:2134,
-//    balatro_src/game.lua:2001-2007: Black Stake+ rolls 30% Eternal;
-//    Perishable and Rental stickers do not exist in 1.0.0n)
+// 4. Sticker rates per stake (1.0.1o common_events.lua:2137-2145, game.lua:2054-2059):
+//    one poll gives Eternal above 0.7 (Black Stake+) or Perishable in (0.4, 0.7] (Orange Stake+), another gives Rental above 0.7 (Gold)
 // ---------------------------------------------------------------------------
 static void test_rate_stickers_per_stake(void)
 {
@@ -372,7 +371,6 @@ static void test_rate_stickers_per_stake(void)
         {
             if (shop_draw(&st)->type != ITEM_TYPE_JOKER) continue;
             j = st.shop.items[0].info.joker;
-            stake_roll_joker_stickers(&st, &j, true);
             jokers++;
             can_et += stake_joker_eternal_compat(j.type);
             can_per += stake_joker_perishable_compat(j.type);
@@ -384,11 +382,9 @@ static void test_rate_stickers_per_stake(void)
         }
 
         // Tolerance: +/- 0.020 (~4.4 SE at p=0.30)
-        // balatro_src/game.lua:2001: enable_eternals_in_shop on Black Stake+
         double exp_et = (stake >= STAKE_BLACK) ? 0.30 : 0.0;
         if (exp_et == 0.0) TEST_ASSERT_EQ_INT(n_et, 0);
         else TEST_ASSERT_EQ_DBL((double)n_et / can_et, exp_et, 0.020);
-        // 1.0.1f: Perishable is the (0.4, 0.7] band on Orange+, Rental is a separate 30% on Gold
         double exp_per = (stake >= STAKE_ORANGE) ? 0.30 : 0.0;
         double exp_ren = (stake >= STAKE_GOLD) ? 0.30 : 0.0;
         if (exp_per == 0.0) TEST_ASSERT_EQ_INT(n_per, 0);
@@ -397,21 +393,30 @@ static void test_rate_stickers_per_stake(void)
         else TEST_ASSERT_EQ_DBL((double)n_ren / STAT_DRAWS, exp_ren, 0.020);
     }
 
-    // Buffoon Packs: never Eternal, Perishable still 30%
+    // Buffoon Packs roll the same stickers on their own keys ("packetper", "packssjr")
     TEST_CASE();
-    memset(&st, 0, sizeof(st));
-    st.selected_stake = STAKE_GOLD;
-    pr_set_seed("RT18STKG");
-    int pack_per = 0;
-    for (int i = 0; i < STAT_DRAWS; i++)
+    rates_fresh_run("RT18STKG");
+    g_game_state.selected_stake = STAKE_GOLD;
+    g_game_state.shop.opened_booster.type = BOOSTER_PACK_TYPE_BUFFOON;
+    g_game_state.shop.opened_booster.size = BOOSTER_PACK_SIZE_JUMBO;
+    int n_et = 0, n_per = 0, n_ren = 0, can_et = 0, can_per = 0, jokers = 0;
+    while (jokers < STAT_DRAWS)
     {
-        memset(&j, 0, sizeof(j));
-        j.type = JOKER_TYPE_JOKER;
-        stake_roll_joker_stickers(&st, &j, false);
-        TEST_ASSERT(!j.eternal);
-        if (j.perishable) pack_per++;
+        seedrun_open_pack(&g_game_state);
+        for (int k = 0; k < g_game_state.shop.booster_total_items; k++, jokers++)
+        {
+            j = g_game_state.shop.booster_items[k].info.joker;
+            can_et += stake_joker_eternal_compat(j.type);
+            can_per += stake_joker_perishable_compat(j.type);
+            n_et += j.eternal;
+            n_per += j.perishable;
+            n_ren += j.rental;
+            TEST_ASSERT_EQ_INT(j.perish_tally, j.perishable ? 5 : 0);
+        }
     }
-    TEST_ASSERT_EQ_DBL((double)pack_per / STAT_DRAWS, 0.30, 0.020);
+    TEST_ASSERT_EQ_DBL((double)n_et / can_et, 0.30, 0.020);
+    TEST_ASSERT_EQ_DBL((double)n_per / can_per, 0.30, 0.020);
+    TEST_ASSERT_EQ_DBL((double)n_ren / jokers, 0.30, 0.020);
 }
 
 // ---------------------------------------------------------------------------
@@ -557,7 +562,7 @@ static void test_rate_lucky_and_wheel_with_oops(void)
 }
 
 // ---------------------------------------------------------------------------
-// 6. 8 Ball "+1 Planet" popup + safe missing popup regression tests
+// 6. 8 Ball "+1 Tarot" popup + safe missing popup regression tests
 // ---------------------------------------------------------------------------
 static bool run_score_capture_popup(const char *expected_text, int expected_type)
 {
@@ -577,20 +582,21 @@ static bool run_score_capture_popup(const char *expected_text, int expected_type
 
 static void test_rates_popups(void)
 {
-    // 8 Ball (1.0.0n): two played 8s always create a Planet and raise "+1 Planet"
+    // 8 Ball (1.0.1o card.lua:3106-3126): every scored 8 has a 1 in 4 chance of a Tarot (two Oops! make it certain)
     TEST_CASE();
     rates_fresh_run("RT188B1");
     rates_add_joker(JOKER_TYPE_8_BALL);
+    rates_add_joker(JOKER_TYPE_OOPS_ALL_6S);
+    rates_add_joker(JOKER_TYPE_OOPS_ALL_6S);
     rates_add_hand_card(CARD_RANK_8, CARD_SUIT_HEARTS, CARD_ENHANCEMENT_NONE, true);
     rates_add_hand_card(CARD_RANK_8, CARD_SUIT_CLUBS, CARD_ENHANCEMENT_NONE, true);
     g_game_state.selected_cards_count = 2;
     g_game_state.consumables.item_count = 0;
-    bool saw_planet = run_score_capture_popup("+1 Planet", RT18_POPUP_PLANET);
-    TEST_ASSERT(saw_planet);
-    TEST_ASSERT_EQ_INT(g_game_state.consumables.item_count, 1);
-    TEST_ASSERT_EQ_INT(g_game_state.consumables.items[0].type, ITEM_TYPE_PLANET);
+    TEST_ASSERT(run_score_capture_popup("+1 Tarot", RT18_POPUP_TAROT));
+    TEST_ASSERT_EQ_INT(g_game_state.consumables.item_count, 2);
+    TEST_ASSERT_EQ_INT(g_game_state.consumables.items[0].type, ITEM_TYPE_TAROT);
 
-    // 8 Ball with full consumables creates no Planet and raises no "+1 Planet" popup
+    // Without room it neither creates a card nor rolls: the "8ball" key does not appear
     TEST_CASE();
     rates_fresh_run("RT188B2");
     rates_add_joker(JOKER_TYPE_8_BALL);
@@ -601,9 +607,10 @@ static void test_rates_popups(void)
     g_game_state.consumables.item_count = 1;
     g_game_state.consumables.items[0].type = ITEM_TYPE_TAROT;
     g_game_state.consumables.items[0].tarot.edition = CARD_EDITION_BASE;
-    bool saw_planet_full = run_score_capture_popup("+1 Planet", RT18_POPUP_PLANET);
-    TEST_ASSERT(!saw_planet_full);
+    int keys = pr_key_count();
+    TEST_ASSERT(!run_score_capture_popup("+1 Tarot", RT18_POPUP_TAROT));
     TEST_ASSERT_EQ_INT(g_game_state.consumables.item_count, 1);
+    TEST_ASSERT_EQ_INT(pr_key_count(), keys);
 
     // Space Joker raises "Level Up!" (with 2 Oops! All 6s -> 100%)
     TEST_CASE();
@@ -765,17 +772,5 @@ int main(void)
            g_test_cases, g_test_assertions);
     if (f == 0) printf("ALL TESTS PASSED\n");
     return f ? 1 : 0;
-}
-#elif defined(__GNUC__)
-// tests/test_main.c is outside RT18's editable file list, so run test_rates
-// automatically when tests_run.exe executes (can be moved into SUITES[] on merge).
-static void __attribute__((constructor)) rates_auto_register(void)
-{
-    int before_a = g_test_assertions, before_c = g_test_cases;
-    int f = test_rates();
-    printf("SUITE %-12s %s  cases=%d assertions=%d\n", "rates", f ? "FAIL" : "PASS",
-           g_test_cases - before_c, g_test_assertions - before_a);
-    fflush(stdout);
-    if (f) exit(1);
 }
 #endif

@@ -243,7 +243,7 @@ int test_tags(void)
         TEST_ASSERT(strstr(g_tag_defs[TAG_INVESTMENT].hint_lines[1], "$25") != NULL);
     }
 
-    // ---------- Orbital Tag planet level-up deltas (balatro_src/game.lua:1948-1959) ----------
+    // ---------- Orbital Tag planet level-up deltas (1.0.1o game.lua:2002-2013) ----------
     {
         reset_state("TAGORB");
         s_state.flush_house_enabled = true;
@@ -258,28 +258,28 @@ int test_tags(void)
         s_state.poker_hand_base_mult[GAME_POKER_HAND_FLUSH_FIVE] = 16;
 
         struct TagActionResult res;
-        // Straight: +30 chips / +2 mult per level (game.lua:1955) -> +90 / +6 for 3 levels
+        // Straight: +30 chips / +3 mult per level (game.lua:2009) -> +90 / +9 for 3 levels
         tag_add(&s_state, TAG_ORBITAL, GAME_POKER_HAND_STRAIGHT);
         tag_resolve_immediate(&s_state, s_blinds, &res);
         TEST_ASSERT_EQ_INT(s_state.poker_hand_base_chips[GAME_POKER_HAND_STRAIGHT], 30 + 30 * 3);
-        TEST_ASSERT_EQ_INT(s_state.poker_hand_base_mult[GAME_POKER_HAND_STRAIGHT], 4 + 2 * 3);
+        TEST_ASSERT_EQ_INT(s_state.poker_hand_base_mult[GAME_POKER_HAND_STRAIGHT], 4 + 3 * 3);
 
-        // Straight Flush: +40 chips / +3 mult per level (game.lua:1951) -> +120 / +9
+        // Straight Flush: +40 chips / +4 mult per level (game.lua:2005) -> +120 / +12
         tag_add(&s_state, TAG_ORBITAL, GAME_POKER_HAND_STRAIGHT_FLUSH);
         tag_resolve_immediate(&s_state, s_blinds, &res);
         TEST_ASSERT_EQ_INT(s_state.poker_hand_base_chips[GAME_POKER_HAND_STRAIGHT_FLUSH], 100 + 40 * 3);
-        TEST_ASSERT_EQ_INT(s_state.poker_hand_base_mult[GAME_POKER_HAND_STRAIGHT_FLUSH], 8 + 3 * 3);
+        TEST_ASSERT_EQ_INT(s_state.poker_hand_base_mult[GAME_POKER_HAND_STRAIGHT_FLUSH], 8 + 4 * 3);
 
-        // Flush House: +40 chips / +3 mult per level (game.lua:1949) -> +120 / +9
+        // Flush House: +40 chips / +4 mult per level (game.lua:2003) -> +120 / +12
         tag_add(&s_state, TAG_ORBITAL, GAME_POKER_HAND_FLUSH_HOUSE);
         tag_resolve_immediate(&s_state, s_blinds, &res);
         TEST_ASSERT_EQ_INT(s_state.poker_hand_base_chips[GAME_POKER_HAND_FLUSH_HOUSE], 140 + 40 * 3);
-        TEST_ASSERT_EQ_INT(s_state.poker_hand_base_mult[GAME_POKER_HAND_FLUSH_HOUSE], 14 + 3 * 3);
+        TEST_ASSERT_EQ_INT(s_state.poker_hand_base_mult[GAME_POKER_HAND_FLUSH_HOUSE], 14 + 4 * 3);
 
-        // Flush Five: +40 chips / +3 mult per level (game.lua:1948) -> +120 / +9
+        // Flush Five: +50 chips / +3 mult per level (game.lua:2002) -> +150 / +9
         tag_add(&s_state, TAG_ORBITAL, GAME_POKER_HAND_FLUSH_FIVE);
         tag_resolve_immediate(&s_state, s_blinds, &res);
-        TEST_ASSERT_EQ_INT(s_state.poker_hand_base_chips[GAME_POKER_HAND_FLUSH_FIVE], 160 + 40 * 3);
+        TEST_ASSERT_EQ_INT(s_state.poker_hand_base_chips[GAME_POKER_HAND_FLUSH_FIVE], 160 + 50 * 3);
         TEST_ASSERT_EQ_INT(s_state.poker_hand_base_mult[GAME_POKER_HAND_FLUSH_FIVE], 16 + 3 * 3);
     }
 

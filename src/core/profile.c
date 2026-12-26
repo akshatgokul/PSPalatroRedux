@@ -30,6 +30,15 @@ void profile_record_run(struct Profile *profile, bool won, int ante, int stake)
     }
 }
 
+void profile_record_joker_wins(struct Profile *profile, const struct Jokers *jokers, int stake)
+{
+    for (int i = 0; i < jokers->joker_count; i++)
+    {
+        uint8_t *won = &profile->joker_stake_won[jokers->jokers[i].type];
+        *won = MAX(*won, (uint8_t)(stake + 1));
+    }
+}
+
 static void put32(uint8_t *dst, uint32_t v)
 {
     for (int i = 0; i < 4; i++) dst[i] = (uint8_t)(v >> (8 * i));
@@ -49,19 +58,24 @@ bool profile_serialize(const struct Profile *profile, uint8_t *buffer, size_t bu
     put32(buffer + 16, profile->wins);
     put32(buffer + 20, profile->best_ante);
     put32(buffer + 24, profile->stake_unlocked);
-    put32(buffer + 28, save_checksum(buffer + 12, 16));
+    memcpy(buffer + 28, profile->joker_stake_won, JOKER_TYPE_COUNT);
+    put32(buffer + 28 + JOKER_TYPE_COUNT, save_checksum(buffer + 12, 16 + JOKER_TYPE_COUNT));
     return true;
 }
 
 bool profile_deserialize(struct Profile *profile, const uint8_t *buffer, size_t buffer_size)
 {
-    if (buffer_size != PROFILE_FILE_SIZE) return false;
+    if (buffer_size != PROFILE_FILE_SIZE && buffer_size != PROFILE_FILE_SIZE_V1) return false;
+    size_t wins = buffer_size - PROFILE_FILE_SIZE_V1;   // bytes of joker_stake_won: none in v1
     if (memcmp(buffer, PROFILE_MAGIC, 8) != 0) return false;
-    if (get32(buffer + 8) != PROFILE_VERSION) return false;
-    if (get32(buffer + 28) != save_checksum(buffer + 12, 16)) return false;
+    if (get32(buffer + 8) != (wins > 0 ? PROFILE_VERSION : 1)) return false;
+    if (get32(buffer + 28 + wins) != save_checksum(buffer + 12, 16 + wins)) return false;
     uint32_t stake_unlocked = get32(buffer + 24);
     if (stake_unlocked >= STAKE_COUNT) return false;
+    for (size_t i = 0; i < wins; i++) if (buffer[28 + i] > STAKE_COUNT) return false;
 
+    profile_init(profile);
+    memcpy(profile->joker_stake_won, buffer + 28, wins);
     profile->runs = get32(buffer + 12);
     profile->wins = get32(buffer + 16);
     profile->best_ante = get32(buffer + 20);

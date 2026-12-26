@@ -4,7 +4,7 @@ local dir = arg[0]:match('^(.*[/\\])') or ''
 local M = assert(loadfile(dir..'engine.lua'))(dir)
 for name, fn in pairs(M.real) do
   local where = debug.getinfo(fn, 'S').source
-  assert(where:find('balatro_src/functions/misc_functions.lua', 1, true), name..' comes from '..where)
+  assert(where == (name:find('^random') and '=[C]' or '@'..M.src..'/functions/misc_functions.lua'), name..' comes from '..where)
 end
 local function f(x) return string.format('%.17g', x) end
 local n, seen, seeded = 0, {}, nil

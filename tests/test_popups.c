@@ -226,19 +226,26 @@ static void test_yorick_popups(void)
     }
     event_clear_popups();
 
-    // Discard 1 card -> Yorick param2 goes 23 -> 22 and shows "22 Remaining"
+    // 1.0.1o card.lua:2788-2801: a discard that does not fill the counter shows nothing, the one that does shows the new X mult
+    g_game_state.jokers.jokers[0].param2 = 2;
     TEST_ASSERT(g_game_state.hand.card_count > 0);
-    g_game_state.hand.cards[0]->selected = true;
-    g_game_state.selected_cards_count = 1;
-    game_discard_selected_cards();
-    bool saw_remaining = false;
-    for (int f = 0; f < 100; f++)
+    bool saw[2] = { false, false };
+    for (int k = 0; k < 2; k++)
     {
-        automated_event_run();
-        if (has_active_popup("22 Remaining", SCORE_NUMBER_TEXT_FILTER)) saw_remaining = true;
-        event_run();
+        g_game_state.hand.cards[0]->selected = true;
+        g_game_state.selected_cards_count = 1;
+        game_discard_selected_cards();
+        for (int f = 0; f < 100; f++)
+        {
+            automated_event_run();
+            if (has_active_popup("X2 Mult", SCORE_NUMBER_TEXT_RED)) saw[k] = true;
+            event_run();
+        }
+        event_clear_popups();
     }
-    TEST_ASSERT(saw_remaining);
+    TEST_ASSERT(!saw[0] && saw[1]);
+    TEST_ASSERT_EQ_INT(g_game_state.jokers.jokers[0].param1, 200);
+    TEST_ASSERT_EQ_INT(g_game_state.jokers.jokers[0].param2, 23);
 }
 
 int test_popups(void)

@@ -12,7 +12,9 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")).replace("\\", "/")
 sys.path.insert(0, ROOT + "/tools")
-from gen_pool_data import DLL, SRC, run_lua
+from gen_pool_data import DLL, run_lua
+
+SRC = os.environ["BALATRO_SRC"]  # the 1.0.1o Lua, as for tools/oracle
 
 LUA = r"""
 local function read(p) local f = assert(io.open(p, 'rb')); local t = f:read('*a'):gsub('\r\n', '\n'); f:close(); return t end

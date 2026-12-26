@@ -68,7 +68,7 @@ bool voucher_is_owned(const struct GameState *state, int type)
 bool voucher_can_appear(const struct GameState *state, int type)
 {
     if (type < 0 || type >= VOUCHER_TYPE_COUNT) return false;
-    if (state->vouchers_owned[type]) return false;
+    if (state->vouchers_owned[type] && type != VOUCHER_BLANK) return false;     // Blank is the fallback once the pool is empty (common_events.lua:2046)
     if (challenge_is_banned(challenge_active(), CH_BAN_VOUCHER, type)) return false;
 
     int prereq = g_voucher_defs[type].prereq;
@@ -123,7 +123,7 @@ int voucher_buy_price(const struct GameState *state)
 bool voucher_redeem(struct GameState *state, int type)
 {
     if (type < 0 || type >= VOUCHER_TYPE_COUNT) return false;
-    if (state->vouchers_owned[type]) return false;
+    if (state->vouchers_owned[type] && type != VOUCHER_BLANK) return false;
 
     state->vouchers_owned[type] = true;
     if (state->current_ante_voucher == type)
@@ -193,7 +193,7 @@ bool voucher_buy_from_shop(struct GameState *state, int slot_index, bool has_cre
     if (!state->shop.vouchers[slot_index].available) return false;
 
     int type = state->shop.vouchers[slot_index].type;
-    if (type < 0 || type >= VOUCHER_TYPE_COUNT || state->vouchers_owned[type]) return false;
+    if (type < 0 || type >= VOUCHER_TYPE_COUNT || !voucher_can_appear(state, type)) return false;
 
     int price = voucher_buy_price(state);
     int min_wealth = has_credit_card ? -20 : 0;

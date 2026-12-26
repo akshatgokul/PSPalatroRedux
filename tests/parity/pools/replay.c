@@ -149,7 +149,7 @@ static bool is_foreign(const char *key)
     };
     for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]); i++)
         if (strcmp(key, KEYS[i]) == 0) return true;
-    return false;
+    return strncmp(key, "Tarot8ba", 8) == 0;    // the Tarot an 8 Ball makes (in-round creation; covered by the rolls replay)
 }
 
 // The oracle writes a NaN seed as the string "nan".
@@ -600,6 +600,12 @@ static void replay_event(const Json *ev)
         snprintf(key, sizeof(key), "cashout%d", g_st.ante);
         bala_shuffle_deck(&g_st, key);
         check_shuffle(ev);
+        if (g_boss_beaten)     // button_callbacks.lua:2949-2954: cash out rolls the next ante's tags and Boss
+        {
+            bala_next_blind_tags(&g_st);
+            bala_next_boss(&g_st);
+            g_boss_beaten = false;
+        }
         bala_enter_shop(&g_st);
         check_cards("shop slot", get(ev, "jokers"), g_st.shop, g_st.shop_count);
         check_centers("voucher", get(ev, "vouchers"), g_st.shop_vouchers, g_st.shop_voucher_count);
@@ -622,12 +628,6 @@ static void replay_event(const Json *ev)
     {
         close_pack();
         bala_leave_shop(&g_st);
-        if (g_boss_beaten)
-        {
-            bala_next_blind_tags(&g_st);
-            bala_next_boss(&g_st);
-            g_boss_beaten = false;
-        }
         roll_orbital();
         check_info(ev);
     }

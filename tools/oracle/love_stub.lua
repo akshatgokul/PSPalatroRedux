@@ -35,7 +35,7 @@ love = {
   joystick = module{getJoysticks = function() return {} end},
   touch = module{getTouches = function() return {} end},
   audio = module{}, event = module{}, data = module{}, keyboard = module{},
-  -- read-only view of balatro_src; no profile exists, writes are dropped
+  -- read-only view of the game folder; no profile exists, writes are dropped
   filesystem = module{
     getInfo = function(f)
       if f:find('^resources/fonts/') then return {type = 'file'} end

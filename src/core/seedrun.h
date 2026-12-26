@@ -25,6 +25,7 @@ struct SeedRun
     int16_t deck_count;
     int8_t  idol_front, mail_front, castle_front;   // this round's targets: bala_cards index, or -1
     char    ancient_suit;                           // 'S','H','C','D'
+    bool    first_shop_buffoon;                     // the run's guaranteed Buffoon Pack was given
     struct { int16_t ante; uint8_t hand[2]; } orbital[SEEDRUN_ORBITAL_SLOTS];   // GAME_POKER_HAND_* for Small, Big
 };
 
@@ -33,6 +34,16 @@ extern struct SeedRun g_seedrun;
 // Starts the run `seed` once the deck, stake or challenge has been applied to `state`:
 // builds the deck and draws the boss, voucher, tags, deck order and round targets.
 void seedrun_start(struct GameState *state, const char *seed);
+
+#define SEEDRUN_SEED_LEN 8
+
+// The Legendary Joker the first Soul of `seed` gives (misc_functions.lua:248 get_first_legendary): JOKER_TYPE_*.
+int  seedrun_first_legendary(const char *seed);
+// A seed for an unseeded run (misc_functions.lua:219 generate_starting_seed). On Gold Stake, while only some
+// Legendaries have a Gold Stake win, it tries again until the first Legendary is one without.
+// `joker_stake_won` is Profile.joker_stake_won. The game derives `entropy` from the cursor position and hover time,
+// so there is no sequence to match; the caller passes any changing number. Reseeds math.random, as in the game.
+void seedrun_random_seed(double entropy, int stake, const uint8_t *joker_stake_won, char out[SEEDRUN_SEED_LEN + 1]);
 
 // The real game's view of `state`, rebuilt by every call. Draws that create cards must use
 // seedrun_create_item instead of calling balapool on it, or the sort ids are lost.
@@ -51,7 +62,7 @@ void seedrun_deal(const struct GameState *state, struct CardReferences *deck);  
 void seedrun_return_hand(const struct GameState *state);    // a pack closed: its hand goes under the deck
 
 // --- Shop and packs ---
-int  seedrun_next_voucher(const struct GameState *state, bool from_tag);    // VOUCHER_*, or -1 when all are owned
+int  seedrun_next_voucher(const struct GameState *state, bool from_tag);    // VOUCHER_*; Blank when all are owned
 bool seedrun_shop_item(struct GameState *state, int slot);  // spends Rare/Uncommon/edition tags
 void seedrun_shop_pack(struct GameState *state, int slot);
 void seedrun_open_pack(struct GameState *state);            // fills booster_items for opened_booster

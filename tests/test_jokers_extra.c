@@ -34,46 +34,46 @@ int test_jokers_extra(void)
 {
     g_test_failures = 0;
 
-    // --- 1. Cost as in Update 1.0.1f (balatrowiki.org/w/Update_1.0.1f), rarity as in 1.0.0n (the seeded pools) ---
+    // --- 1. Cost as in Update 1.0.1f (balatrowiki.org/w/Update_1.0.1f), rarity as in 1.0.1o (the seeded pools) ---
     TEST_CASE();
     // Fibonacci $7 -> $8, stays Uncommon
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_FIBONACCI].value, 8);
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_FIBONACCI].rarity, JOKER_RARITY_UNCOMMON);
-    // Sixth Sense: Rare as in 1.0.0n, cost stays $6
+    // Sixth Sense: Uncommon, cost stays $6
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SIXTH_SENSE].value, 6);
-    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SIXTH_SENSE].rarity, JOKER_RARITY_RARE);
+    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SIXTH_SENSE].rarity, JOKER_RARITY_UNCOMMON);   // 1.0.1o game.lua:424
     // Square Joker $5 -> $4, stays Common
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SQUARE_JOKER].value, 4);
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SQUARE_JOKER].rarity, JOKER_RARITY_COMMON);
-    // Seance: Rare as in 1.0.0n, $7 -> $6
+    // Seance: Uncommon, $7 -> $6
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SEANCE].value, 6);
-    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SEANCE].rarity, JOKER_RARITY_RARE);
+    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SEANCE].rarity, JOKER_RARITY_UNCOMMON);   // 1.0.1o game.lua:437
     // Riff-Raff $4 -> $6, stays Common
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_RIFF_RAFF].value, 6);
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_RIFF_RAFF].rarity, JOKER_RARITY_COMMON);
-    // Vagabond: Uncommon as in 1.0.0n, $6 -> $8
+    // Vagabond: Rare, $6 -> $8
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_VAGABOND].value, 8);
-    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_VAGABOND].rarity, JOKER_RARITY_UNCOMMON);
+    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_VAGABOND].rarity, JOKER_RARITY_RARE);   // 1.0.1o game.lua:442
     // Cloud 9 $6 -> $7
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_CLOUD_9].value, 7);
     // Midas Mask $6 -> $7
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_MIDAS_MASK].value, 7);
-    // Reserved Parking: Uncommon as in 1.0.0n
-    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_RESERVED_PARKING].rarity, JOKER_RARITY_UNCOMMON);
+    // Reserved Parking: Common
+    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_RESERVED_PARKING].rarity, JOKER_RARITY_COMMON);   // 1.0.1o game.lua:454
     // Mail-In Rebate cost unchanged in the recovered 1.0.1f span
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_MAIL_IN_REBATE].value, 4);
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_MAIL_IN_REBATE].rarity, JOKER_RARITY_COMMON);
     // Trading Card $5 -> $6
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_TRADING_CARD].value, 6);
-    // Stuntman: Uncommon as in 1.0.0n, $6 -> $7
+    // Stuntman: Rare, $6 -> $7
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_STUNTMAN].value, 7);
-    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_STUNTMAN].rarity, JOKER_RARITY_UNCOMMON);
+    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_STUNTMAN].rarity, JOKER_RARITY_RARE);   // 1.0.1o game.lua:512
     // Invisible Joker $10 -> $8, stays Rare
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_INVISIBLE_JOKER].value, 8);
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_INVISIBLE_JOKER].rarity, JOKER_RARITY_RARE);
-    // Burnt Joker: Uncommon as in 1.0.0n, $6 -> $8
+    // Burnt Joker: Rare, $6 -> $8
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_BURNT_JOKER].value, 8);
-    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_BURNT_JOKER].rarity, JOKER_RARITY_UNCOMMON);
+    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_BURNT_JOKER].rarity, JOKER_RARITY_RARE);   // 1.0.1o game.lua:520
 
     // --- 2. Invisible Joker (balatro_src/game.lua:512, card.lua:2299-2322, 2862-2872) ---
     TEST_CASE();
@@ -81,11 +81,11 @@ int test_jokers_extra(void)
     struct Joker inv = make_joker(JOKER_TYPE_INVISIBLE_JOKER, 0, 0);
     TEST_ASSERT(!joker_is_blueprint_compatible(JOKER_TYPE_INVISIBLE_JOKER));
     TEST_ASSERT(!stake_joker_eternal_compat(JOKER_TYPE_INVISIBLE_JOKER));
-    TEST_ASSERT(!joker_invisible_end_of_round(&inv)); // 1/3
+    TEST_ASSERT(!joker_invisible_end_of_round(&inv)); // 1/2
     TEST_ASSERT_EQ_INT(inv.param1, 1);
     TEST_ASSERT(joker_invisible_end_of_round(&inv));  // 2/2 active (Update 1.0.1f: 2 rounds)
     TEST_ASSERT_EQ_INT(inv.param1, 2);
-    TEST_ASSERT(joker_invisible_end_of_round(&inv));  // 3/3 active!
+    TEST_ASSERT(joker_invisible_end_of_round(&inv));  // stays active
     TEST_ASSERT_EQ_INT(inv.param1, 3);
 
     // Selling with <2 rounds does nothing (Update 1.0.1f)

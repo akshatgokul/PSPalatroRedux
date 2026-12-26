@@ -358,16 +358,14 @@ static void menu_update_new_run()
     else if (input_was_button_pressed(INPUT_BUTTON_CROSS))
     {
         audio_play_sfx(SFX_BUTTON, 1.0f);
-        char seed[FLOW_SEED_MAX + 1];
         if (g_menu.seed[0] != '\0')
         {
-            strcpy(seed, g_menu.seed);
+            game_new_run(g_menu.deck, g_menu.stake, g_menu.seed);
         }
         else
         {
-            flow_seed_random(sceKernelGetSystemTimeLow() ^ ((uint32_t)g_menu.time * 2654435761u), seed);
+            game_new_random_run(g_menu.deck, g_menu.stake, sceKernelGetSystemTimeLow() ^ ((uint32_t)g_menu.time * 2654435761u));
         }
-        game_new_run(g_menu.deck, g_menu.stake, seed);
         audio_set_music_stage(MUSIC_MENU);
         menu_close();
     }

@@ -80,6 +80,7 @@ site('purple_seal', {
 site('blue_seal', {
   {name = 'one', setup = {hand = {'S_A', 'H_K', 'D_Q', 'C_J', 'S_9', 'H_7+Blue', 'D_4', 'C_2'}}, act = {'win'}},
   {name = 'three_two_slots', setup = {hand = {'S_A', 'H_K', 'D_Q', 'C_J', 'S_9', 'H_7+Blue', 'D_4+Blue', 'C_2+Blue'}}, act = {'win'}},
+  {name = 'pair_played', setup = {hand = {'S_A', 'H_A', 'D_Q', 'C_J', 'S_9', 'H_7+Blue', 'D_4', 'C_2'}}, act = {'win'}},
 })
 
 ---------------------------------------------------------------- jokers: chances
@@ -93,8 +94,8 @@ chance('business', 'business', 2, joker_hits('j_business', 'dollars'), {jokers =
 chance('parking', 'parking', 2, joker_hits('j_reserved_parking', 'dollars'), {jokers = {'j_reserved_parking'}, hand = FACES}, {'play', PAIR}, {
   {name = 'mime_retrigger', setup = {jokers = {'j_reserved_parking', 'j_mime'}, hand = FACES}, act = {'play', PAIR}},
 })
-chance('bloodstone', 'bloodstone', 3, joker_hits('j_bloodstone', 'x_mult'), {jokers = {'j_bloodstone'}, hand = {'H_2', 'H_4', 'H_6', 'H_8', 'H_T', 'S_3', 'S_5', 'S_7'}}, {'play', ALL5})
-chance('gros_michel', 'gros_michel', 4, destroyed('j_gros_michel'), {jokers = {'j_gros_michel'}}, {'win'})
+chance('bloodstone', 'bloodstone', 2, joker_hits('j_bloodstone', 'x_mult'), {jokers = {'j_bloodstone'}, hand = {'H_2', 'H_4', 'H_6', 'H_8', 'H_T', 'S_3', 'S_5', 'S_7'}}, {'play', ALL5})
+chance('gros_michel', 'gros_michel', 6, destroyed('j_gros_michel'), {jokers = {'j_gros_michel'}}, {'win'})
 chance('cavendish', 'cavendish', 1000, destroyed('j_cavendish'), {jokers = {'j_cavendish'}}, {'win'})
 chance('hallucination', 'halu1', 2, created('hal'), {phase = 'shop', dollars = 50, jokers = {'j_hallucination'}}, {'open_pack', 1}, {
   {name = 'full_no_roll', setup = {phase = 'shop', dollars = 50, jokers = {'j_hallucination'}, consumables = {'c_fool', 'c_pluto'}}, act = {'open_pack', 1}},
@@ -106,9 +107,12 @@ site('misprint', {
 })
 
 ---------------------------------------------------------------- jokers: created or chosen things
-site('eight_ball', {
-  {name = 'pair_of_eights', setup = {jokers = {'j_8_ball'}, hand = {'S_8', 'H_8', 'D_Q', 'C_J', 'S_9', 'H_7', 'D_4', 'C_2'}}, act = {'play', PAIR}},
-  {name = 'blueprint', setup = {jokers = {'j_blueprint', 'j_8_ball'}, hand = {'S_8', 'H_8', 'D_Q', 'C_J', 'S_9', 'H_7', 'D_4', 'C_2'}}, act = {'play', PAIR}},
+local EIGHTS = {'S_8', 'H_8', 'D_Q', 'C_J', 'S_9', 'H_7', 'D_4', 'C_2'}
+chance('eight_ball', '8ball', 4, created('8ba'), {jokers = {'j_8_ball'}, hand = EIGHTS}, {'play', PAIR}, {
+  {name = 'blueprint', setup = {jokers = {'j_blueprint', 'j_8_ball'}, hand = EIGHTS}, act = {'play', PAIR}},
+  {name = 'red_seal', setup = {jokers = {'j_8_ball'}, hand = plus({'S_8+Red'}, unpack(EIGHTS, 2))}, act = {'play', PAIR}},
+  {name = 'one_slot', setup = {jokers = {'j_8_ball'}, consumables = {'c_pluto'}, hand = EIGHTS}, act = {'play', PAIR}, find = {{branch = 'hit', {'8ball', 0, 1/4}}}},
+  {name = 'full_no_roll', count = 2, setup = {jokers = {'j_8_ball'}, consumables = {'c_fool', 'c_pluto'}, hand = EIGHTS}, act = {'play', PAIR}},
 })
 site('vagabond', {{name = 'poor', setup = {dollars = 3, jokers = {'j_vagabond'}, hand = HAND}, act = {'play', {1}}}})
 site('superposition', {{name = 'ace_straight', setup = {jokers = {'j_superposition'}, hand = {'S_A', 'H_K', 'D_Q', 'C_J', 'S_T', 'H_7', 'D_4', 'C_2'}}, act = {'play', ALL5}}})
@@ -133,6 +137,7 @@ site('marble', {
 site('madness', {
   {name = 'base', setup = {phase = 'select', jokers = {'j_madness', 'j_joker', 'j_greedy_joker+eternal', 'j_jolly', 'j_zany'}}, act = {'select_blind', 'bl_small'}},
   {name = 'two', setup = {phase = 'select', jokers = {'j_madness', 'j_joker', 'j_madness', 'j_jolly', 'j_zany'}}, act = {'select_blind', 'bl_big'}},
+  {name = 'boss_no_roll', count = 2, setup = {phase = 'select', ante = 2, boss = 'bl_club', jokers = {'j_madness', 'j_joker', 'j_jolly'}}, act = {'select_blind', 'bl_club'}},
   {name = 'alone_no_roll', count = 1, setup = {phase = 'select', jokers = {'j_madness'}}, act = {'select_blind', 'bl_small'}},
 })
 -- edition polls of create_card at edition_rate 1; windows are the `>` thresholds of poll_edition
@@ -173,7 +178,11 @@ site('todo_create', {
 -- Looking at the collection builds a real To Do List card, which rolls the run's 'to_do' key
 sites[#sites].cases[3] = {name = 'collection_page_rolls_too', act = {'view_collection_page', 'j_todo_list'}}
 local function todo_pair() G.jokers.cards[1].ability.to_do_poker_hand = 'Pair' end
-site('todo_reroll', {{name = 'pair_played', count = 10, setup = {jokers = {'j_todo_list'}, tweak = todo_pair, hand = {'S_A', 'H_A', 'D_Q', 'C_J', 'S_9', 'H_7', 'D_4', 'C_2'}}, act = {'play', PAIR}}})
+local todo = {jokers = {'j_todo_list'}, tweak = todo_pair, hand = {'S_A', 'H_A', 'D_Q', 'C_J', 'S_9', 'H_7', 'D_4', 'C_2'}}
+site('todo_reroll', {
+  {name = 'end_of_round', count = 10, setup = todo, act = {'win'}},
+  {name = 'pays_no_roll', count = 2, setup = todo, act = {'play', PAIR}},
+})
 
 ---------------------------------------------------------------- tarot and spectral cards
 local J4 = {'j_joker', 'j_greedy_joker+foil', 'j_jolly', 'j_zany'}
@@ -288,15 +297,40 @@ site('round_end', {
   {name = 'stones_excluded', setup = {cards = some_stones}, act = {'win'}},
   {name = 'all_stones_only_ancient', count = 2, setup = {cards = all_stones}, act = {'win'}},
   {name = 'boss_rolls_voucher', setup = {blind = 'bl_club'}, act = {'win'}},
+  -- not rolls, but nothing else in these files shows the upkeep: rent is $3, a Perishable joker lasts 5 rounds
+  {name = 'rental_and_perishable', count = 2, setup = {stake = 8, dollars = 10, jokers = {'j_joker+rental', 'j_jolly+perishable+rental', 'j_zany+perishable'},
+    tweak = function() G.jokers.cards[3].ability.perish_tally = 1 end}, act = {'win'}},
 })
+-- the etperpoll/packetper roll makes a joker Eternal above .7 (stake 4+), Perishable in (.4, .7] (stake 7+); ssjr/packssjr Rental above .7 (stake 8)
+local function sticker_of(rec)
+  for _, e in ipairs(rec.effects) do
+    if e.type == 'Joker' then
+      return e.card:match('%+(eternal)') or 'plain'
+    end
+  end
+end
+-- no branch names here: whether the sticker sticks also depends on the joker (check_rolls.lua checks both)
+local function sticker_windows(poll, rent, more)
+  local r = {}
+  for _, w in ipairs{{poll, .7001, 1}, {poll, .4001, .7}, {poll, 0, .4}} do
+    if rent then
+      r[#r+1] = {count = 2, w, {rent, 0, .7}, more}
+      r[#r+1] = {count = 2, w, {rent, .7001, 1}, more}
+    else r[#r+1] = {count = 2, w, more} end
+  end
+  return r
+end
 local function type_of(rec) return rec.effects[1] and rec.effects[1].type end
 site('cash_out', {
   {name = 'base', setup = {phase = 'eval'}, act = {'cash_out'}, branch = type_of,
     find = {{branch = 'Joker', {'cdt1', 0, .714}}, {branch = 'Tarot', count = 2, {'cdt1', .715, .857}}, {branch = 'Planet', count = 2, {'cdt1', .858, 1}}}},
   {name = 'ghost_deck', setup = {phase = 'eval', deck = 'b_ghost'}, act = {'cash_out'}, find = {{branch = 'Spectral', {'cdt1', .934, 1}}}, branch = type_of},
-  {name = 'eternal_stake4', setup = {phase = 'eval', stake = 4}, act = {'cash_out'}, branch = function(rec) return rec.effects[1].card:find('eternal') and 'eternal' or 'not_eternal' end,
-    find = {{branch = 'eternal', {'cdt1', 0, .714}, {'stake_shop_joker_eternal1', .7001, 1}}, {branch = 'not_eternal', {'cdt1', 0, .714}, {'stake_shop_joker_eternal1', 0, .7}}}},
+  {name = 'eternal_stake4', setup = {phase = 'eval', stake = 4}, act = {'cash_out'}, branch = sticker_of,
+    find = {{branch = 'eternal', {'cdt1', 0, .714}, {'etperpoll1', .7001, 1}}, {branch = 'plain', {'cdt1', 0, .714}, {'etperpoll1', 0, .7}}}},
 })
+table.insert(sites[#sites].cases, {name = 'stickers_stake7', setup = {phase = 'eval', stake = 7}, act = {'cash_out'}, find = sticker_windows('etperpoll1', nil, {'cdt1', 0, .714})})
+table.insert(sites[#sites].cases, {name = 'stickers_stake8', setup = {phase = 'eval', stake = 8}, act = {'cash_out'}, find = sticker_windows('etperpoll1', 'ssjr1', {'cdt1', 0, .714})})
+table.insert(sites[#sites].cases, {name = 'boss_rolls_tags_and_boss', setup = {phase = 'eval', blind = 'bl_club'}, act = {'cash_out'}})
 site('reroll', {
   {name = 'base', setup = {phase = 'shop', dollars = 50}, act = {'reroll'}},
 })
@@ -305,7 +339,7 @@ site('overstock', {
 })
 site('leave_shop', {
   {name = 'small', count = 2, setup = {phase = 'shop'}, act = {'leave_shop'}},
-  {name = 'boss_rolls_tags_and_boss', setup = {phase = 'shop', blind = 'bl_club'}, act = {'leave_shop'}},
+  {name = 'boss_rolls_orbital_only', setup = {phase = 'shop', blind = 'bl_club'}, act = {'leave_shop'}},
 })
 -- 'illusion' rolls: 1 = Enhanced or Base (always, whatever the slot becomes), 2 = has edition, 3 = which.
 -- Playing cards are the slice (28/32, 1] of cdt with Magic Trick.
@@ -333,7 +367,8 @@ site('tag_top_up', {
   {name = 'one_slot', setup = skip('tag_top_up', {jokers = {'j_joker', 'j_jolly', 'j_zany', 'j_mad'}}), act = {'skip_blind'}},
 })
 site('tag_boss', {{name = 'base', setup = skip('tag_boss'), act = {'skip_blind'}}})
-site('reroll_boss', {{name = 'directors_cut', setup = {phase = 'select', dollars = 50, vouchers = {'v_directors_cut'}}, act = {'reroll_boss'}}})
+site('reroll_boss', {{name = 'directors_cut', setup = {phase = 'select', dollars = 50, vouchers = {'v_directors_cut'}}, act = {'reroll_boss'}},
+  {name = 'jokerless_bans_bosses', setup = {phase = 'select', ante = 8, dollars = 50, challenge = 'c_jokerless_1', deck = 'b_challenge', vouchers = {'v_directors_cut'}}, act = {'reroll_boss'}}})
 site('tag_uncommon', {{name = 'base', setup = {phase = 'eval', skip = true, tag = 'tag_uncommon'}, act = {'cash_out'}}})
 site('tag_rare', {{name = 'base', setup = {phase = 'eval', skip = true, tag = 'tag_rare'}, act = {'cash_out'}}})
 site('tag_voucher', {{name = 'base', setup = {phase = 'eval', skip = true, tag = 'tag_voucher'}, act = {'cash_out'}}})
@@ -363,7 +398,11 @@ site('pack_standard', {{name = 'each_seal', setup = skip('tag_standard'), act = 
   {name = 'edition', setup = skip('tag_standard'), act = {'skip_blind'}, find = {
     {branch = 'foil', count = 2, {'standard_edition1', .9201, .96}}, {branch = 'holo', count = 2, {'standard_edition1', .9601, .988}}, {branch = 'polychrome', count = 2, {'standard_edition1', .9881, 1}}},
     branch = function(rec) local c = rec.after.pack[1]; return c:match('%+(foil)') or c:match('%+(holo)') or c:match('%+(polychrome)') end}})
-site('pack_buffoon', {{name = 'base', setup = skip('tag_buffoon'), act = {'skip_blind'}}})
+site('pack_buffoon', {
+  {name = 'base', setup = skip('tag_buffoon'), act = {'skip_blind'}},
+  {name = 'stickers_stake7', setup = skip('tag_buffoon', {stake = 7}), act = {'skip_blind'}, find = sticker_windows('packetper1')},
+  {name = 'stickers_stake8', setup = skip('tag_buffoon', {stake = 8}), act = {'skip_blind'}, find = sticker_windows('packetper1', 'packssjr1')},
+})
 
 ---------------------------------------------------------------- the player moved cards: picks still go by sort_id
 local function moved() -- first and last change places

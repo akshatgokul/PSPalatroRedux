@@ -35,7 +35,7 @@ bool joker_in_shop_pool(const struct GameState *state, int joker_type, bool gros
 // Number of cards in the full deck with `enhancement` (Steel Joker, Stone Joker).
 int joker_count_enhanced(const struct CardReferences *deck, int enhancement);
 
-// ---------- Seeded draws (core/ljrng.h; keys and order of balatro_src 1.0.0n) ----------
+// ---------- Seeded draws (core/ljrng.h; keys and order of 1.0.1o) ----------
 //
 // pseudorandom_element sorts its candidates by sort_id (creation order) before picking.
 // Playing cards: g_seedrun.card_sort_id. Jokers and consumables: their sort_id field.
@@ -62,6 +62,8 @@ int joker_draw_consumable(const struct GameState *state, enum ItemType set, cons
 // create_card('Joker', ..., append): type, edition and To Do List hand (param1).
 // `rarity` is JOKER_RARITY_*, or -1 to roll it. The caller adds it with game_add_joker().
 struct Joker joker_draw_new(const struct GameState *state, int rarity, const char *append);
+// Same, when the game would still count jokers of the `unavailable` types as owned.
+struct Joker joker_draw_new_except(const struct GameState *state, int rarity, const char *append, const bool unavailable[JOKER_TYPE_COUNT]);
 
 // To Do List: a visible poker hand other than `exclude` (GAME_POKER_HAND_NONE = any).
 int joker_draw_to_do(const struct GameState *state, int exclude);
@@ -210,7 +212,7 @@ bool joker_on_round_won(struct Joker *joker, bool boss_defeated);
 // Erosion: +4 Mult per card the full deck is below its starting size.
 int joker_erosion_mult(int starting_deck_size, int deck_count);
 
-// ---------- Invisible Joker, Fortune Teller, Mail-In Rebate (balatro_src 1.0.0n) ----------
+// ---------- Invisible Joker, Fortune Teller, Mail-In Rebate (1.0.1o) ----------
 
 // Invisible Joker (game.lua:512, card.lua:2299-2322, 2862-2872):
 // After 3 rounds, sell this card to Duplicate a random other Joker (strips Negative,
@@ -222,6 +224,12 @@ bool joker_invisible_on_sell(struct Jokers *jokers, int self_index, int max_slot
 // Fortune Teller (game.lua:457, card.lua:3947-3954):
 // +1 Mult per Tarot card used this run.
 int joker_fortune_teller_mult(int tarots_used);
+
+// Cloud 9: $1 per 9 in the full deck (card.lua:1661,4192). Satellite: $1 per different Planet card used this run
+// (card.lua:1667), a bit per PLANET_TYPE_*. Driver's License: X3 with 16+ enhanced cards (card.lua:3943).
+int joker_cloud_9_dollars(const struct CardReferences *full_deck);
+int joker_satellite_dollars(uint16_t planets_used);
+bool joker_drivers_license_active(const struct CardReferences *full_deck);
 
 // Mail-In Rebate (game.lua:454, card.lua:2738-2747):
 // Earn $3 for each discarded card of the current target rank (rank changes every round).

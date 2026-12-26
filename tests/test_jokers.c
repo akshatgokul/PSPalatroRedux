@@ -58,7 +58,9 @@ int test_jokers(void)
         int n = set_cards((int[]){ H, D, S, C }, NULL, 4);
         TEST_ASSERT(joker_flower_pot_active(g_refs, n, false));
         g_cards[0].debuffed = true;
-        TEST_ASSERT(!joker_flower_pot_active(g_refs, n, false));     // debuffed Heart doesn't count
+        TEST_ASSERT(joker_flower_pot_active(g_refs, n, false));      // 1.0.1o card.lua:3814: is_suit(suit, true), a debuffed Heart counts
+        g_cards[0].enhancement = CARD_ENHANCEMENT_WILD;
+        TEST_ASSERT(!joker_flower_pot_active(g_refs, n, false));     // card.lua:3824: a debuffed Wild Card does not
         n = set_cards((int[]){ H, D, S, S }, NULL, 4);
         TEST_ASSERT(!joker_flower_pot_active(g_refs, n, false));
         n = set_cards((int[]){ H, D, S, H }, (int[]){ N, N, N, W }, 4);
@@ -429,7 +431,7 @@ int test_jokers(void)
         TEST_ASSERT(!joker_sixth_sense_triggers(0, one, 1)); // Stone has no rank
         c6.enhancement = CARD_ENHANCEMENT_NONE;
         c6.debuffed = true;
-        TEST_ASSERT(!joker_sixth_sense_triggers(0, one, 1)); // debuffed
+        TEST_ASSERT(joker_sixth_sense_triggers(0, one, 1));  // 1.0.1o card.lua:2604: get_id() ignores the debuff
         c6.debuffed = false;
         c6.rank = CARD_RANK_7;
         TEST_ASSERT(!joker_sixth_sense_triggers(0, one, 1)); // not a 6

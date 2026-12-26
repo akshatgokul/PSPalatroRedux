@@ -7,7 +7,7 @@
 #include <math.h>
 #include <float.h>
 
-// core/stakes.c — all 8 Balatro Stakes (cumulative, v1.0.1f) and
+// core/stakes.c — all 8 Balatro Stakes (cumulative, v1.0.1o) and
 // Eternal Joker stickers.
 
 const struct StakeDef g_stake_defs[STAKE_COUNT] = {
@@ -18,7 +18,7 @@ const struct StakeDef g_stake_defs[STAKE_COUNT] = {
     { STAKE_BLUE,   "Blue Stake",   "-1 Discard",                                         0xFFFF9D00u },
     { STAKE_PURPLE, "Purple Stake", "Required score scales faster for each Ante",         0xFF9C557Bu },
     { STAKE_ORANGE, "Orange Stake", "Shop can have Perishable Jokers",                    0xFF0098FFu },
-    { STAKE_GOLD,   "Gold Stake",   "-1 hand size, Rental Jokers",                        0xFF49B3EFu },
+    { STAKE_GOLD,   "Gold Stake",   "Shop can have Rental Jokers",                        0xFF49B3EFu },
 };
 
 const struct StakeDef *stake_get_def(int stake)
@@ -69,11 +69,9 @@ void stake_apply_to_run(struct GameState *state)
 
     if (state->selected_stake >= STAKE_BLUE)
     {
-        // balatro_src/game.lua:2002
+        // 1.0.1o game.lua:2057. Gold Stake takes no hand size (2059)
         state->total_discards = MAX(0, state->total_discards - 1);
     }
-
-    if (state->selected_stake >= STAKE_GOLD) state->base_hand_size--;   // balatro_src/game.lua:2005
 }
 
 bool stake_joker_eternal_compat(int joker_type)
@@ -100,7 +98,7 @@ bool stake_joker_eternal_compat(int joker_type)
 
 bool stake_joker_perishable_compat(int joker_type)
 {
-    // Vanilla v1.0.1o: scaling Jokers cannot spawn with Perishable
+    // perishable_compat = false in 1.0.1o game.lua:368-520
     switch (joker_type)
     {
         case JOKER_TYPE_CEREMONIAL_DAGGER:
@@ -119,13 +117,8 @@ bool stake_joker_perishable_compat(int joker_type)
         case JOKER_TYPE_FLASH_CARD:
         case JOKER_TYPE_SPARE_TROUSERS:
         case JOKER_TYPE_CASTLE:
-        case JOKER_TYPE_CAMPFIRE:
-        case JOKER_TYPE_THROWBACK:
         case JOKER_TYPE_GLASS_JOKER:
         case JOKER_TYPE_WEE_JOKER:
-        case JOKER_TYPE_HIT_THE_ROAD:
-        case JOKER_TYPE_CANIO:
-        case JOKER_TYPE_YORICK:
             return false;
         default:
             return true;
@@ -138,32 +131,6 @@ void stake_clear_joker_stickers(struct Joker *joker)
     joker->perishable = false;
     joker->perish_tally = 0;
     joker->rental = false;
-}
-
-void stake_roll_joker_stickers(const struct GameState *state, struct Joker *joker, bool from_shop)
-{
-    char key[32];
-    bool can_be_eternal = from_shop && state->selected_stake >= STAKE_BLACK && stake_joker_eternal_compat(joker->type);
-    joker->perishable = joker->rental = false;
-    joker->perish_tally = 0;
-
-    // 1.0.1f rules on their own keys: the real 1.0.0n run has neither sticker, so no other draw moves.
-    // Perishable excludes Eternal: 3/7 of the 70% that is not Eternal keeps it at 30%.
-    if (state->selected_stake >= STAKE_ORANGE)
-    {
-        snprintf(key, sizeof(key), "etperpoll%d", state->ante);
-        double poll = pseudorandom(key);
-        if (!joker->eternal && poll > (can_be_eternal ? 4.0 / 7.0 : 0.7) && stake_joker_perishable_compat(joker->type))
-        {
-            joker->perishable = true;
-            joker->perish_tally = 5;
-        }
-    }
-    if (state->selected_stake >= STAKE_GOLD)
-    {
-        snprintf(key, sizeof(key), "ssjr%d", state->ante);
-        joker->rental = pseudorandom(key) > 0.7;
-    }
 }
 
 bool stake_joker_can_sell(const struct Joker *joker)
@@ -194,32 +161,13 @@ int stake_joker_sell_price(const struct Joker *joker, int discount_percent)
                                  joker->sell_bonus);
 }
 
-int stake_end_of_round_jokers(struct GameState *state)
+int stake_end_of_round_joker(struct GameState *state, int index)
 {
-    int rental_total = 0;
-
-    for (int i = 0; i < state->jokers.joker_count; i++)
-    {
-        struct Joker *j = &state->jokers.jokers[i];
-        if (j->rental)
-        {
-            state->wealth -= STAKE_RENTAL_FEE;
-            rental_total += STAKE_RENTAL_FEE;
-        }
-        if (j->perishable)
-        {
-            if (j->perish_tally > 0)
-            {
-                j->perish_tally--;
-            }
-            if (j->perish_tally <= 0)
-            {
-                j->debuffed = true;
-            }
-        }
-    }
-
-    return rental_total;
+    struct Joker *j = &state->jokers.jokers[index];
+    int rent = j->rental ? STAKE_RENTAL_FEE : 0;
+    state->wealth -= rent;
+    if (j->perishable && j->perish_tally > 0 && --j->perish_tally == 0) j->debuffed = true;
+    return rent;
 }
 
 // ---------- endless curve ----------
@@ -227,8 +175,7 @@ int stake_end_of_round_jokers(struct GameState *state)
 #define STAKE_WIN_ANTE 8
 
 static const double g_stake_ante_amounts[3][STAKE_WIN_ANTE + 1] = {
-    // vanilla get_blind_amount (balatro_src misc_functions.lua:824), scaling 1..3; index 0 is ante 0
-    // 1.0.1f ante bases (wiki Update 1.0.1f). Index 0 is ante 0.
+    // get_blind_amount, scaling 1..3; index 0 is ante 0
     {100, 300,  800, 2000,  5000, 11000, 20000,  35000,  50000},
     {100, 300,  900, 2600,  8000, 20000, 36000,  60000, 100000},
     {100, 300, 1000, 3200,  9000, 25000, 60000, 110000, 200000},

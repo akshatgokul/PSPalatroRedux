@@ -172,16 +172,24 @@ bool pr_key_at(int i, const char **key, double *val)
     return true;
 }
 
+static double advance(double v)
+{
+    char s[64];
+    snprintf(s, sizeof(s), "%.13f", lua_mod1(2.134453429141 + v * 1.72431234));
+    return fabs(strtod(s, NULL));
+}
+
+double pseudoseed_predict(const char *key, const char *seed)
+{
+    return (advance(pseudohash2(key, seed)) + pseudohash(seed)) / 2.0;
+}
+
 double pseudoseed(const char *key)
 {
     if (strcmp(key, "seed") == 0) return lj_random();
 
     uint32_t slot = find_slot(key);
-    double v = g_slots[slot] ? g_vals[g_slots[slot] - 1] : pseudohash2(key, g_seed);
-    char s[64];
-    v = lua_mod1(2.134453429141 + v * 1.72431234);
-    snprintf(s, sizeof(s), "%.13f", v);
-    v = fabs(strtod(s, NULL));
+    double v = advance(g_slots[slot] ? g_vals[g_slots[slot] - 1] : pseudohash2(key, g_seed));
     pr_key_set(key, v);     // when full: flags the overflow, and this draw is still the right one
     return (v + g_hashed_seed) / 2.0;
 }

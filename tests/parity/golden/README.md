@@ -1,13 +1,14 @@
 # Golden seed-parity files
 
-Output of the real Balatro 1.0.0n-FULL Lua source, run headless by `tools/oracle/`. Never edit by hand.
+Output of the real Balatro 1.0.1o-FULL Lua source, run headless by `tools/oracle/`. Never edit by hand.
 
 ## Regenerate
 
-From the repo root, in Git Bash. `BALATRO_SRC` is only needed if `balatro_src/` is not in a parent folder.
+From the repo root, in Git Bash. Set `BALATRO_SRC` to the folder with the 1.0.1o Lua; any other version is refused.
 
 ```sh
-sh tools/oracle/make_golden.sh tests/parity/golden                 # all 270 files; JOBS=8 LUAJIT=/path/luajit.exe optional
+sh tools/oracle/make_golden.sh                                     # all 270 files, then ../pools; JOBS=8 LUAJIT=/path/luajit.exe optional
+sh tools/oracle/make_golden.sh tests/parity/golden                 # only the 270 files
 sh tools/oracle/make_golden.sh tests/parity/golden 'b_plasma:1:'   # only jobs matching SEED:DECK:STAKE:VARIANT
 luajit tools/oracle/scenario.lua OUT_DIR ABCD1234:b_red:1:base     # one file
 luajit tools/oracle/check_golden.lua tests/parity/golden/*_s?.jsonl tests/parity/golden/*_skip.jsonl
@@ -27,15 +28,15 @@ A blind is won by playing the 5 leftmost cards (including any boss-forced card) 
 | `run_start` | `Game:start_run`, then `create_UIBox_blind_select` | `boss`, `VoucherN`, `TagN` (Small), `TagN` (Big), `erratic` x52 (Erratic), `shuffle`, `idolN`, `mailN`, `ancN`, `casN`, `orbital` x3 (Small, Big, Boss) |
 | `round_start` | `G.FUNCS.select_blind`, `new_round` | `nrN` shuffle, then 8 cards drawn from the END of `order`; boss keys (`cerulean_bell`, `flipped_card`, `wheel`...) |
 | `round_end` | `play_cards_from_highlighted`, `end_round` | `hook` etc.; after a boss the ante goes up first, then `VoucherN`; always `idolN`, `mailN`, `ancN`, `casN` |
-| `shop` | `G.FUNCS.cash_out`, `Game:update_shop` | `cashoutN` shuffle; per slot `cdtN` then `create_card`; `shop_packN` x2 |
+| `shop` | `G.FUNCS.cash_out`, `Game:update_shop` | `cashoutN` shuffle; after a boss `TagN` x2, `boss`; per slot `cdtN` then `create_card`; `shop_packN` x2 (x1 in the first shop) |
 | `reroll` x3 | `G.FUNCS.reroll_shop` | per slot as in `shop` |
 | `pack` x2 | `Card:open`, then `skip_booster` | per card `create_card`; Standard: `stdsetN`, `EnhancedstaN` if enhanced, `frontstaN`, `standard_editionN`, `stdsealN`, `stdsealtypeN` if sealed |
-| `blind_select` | `G.FUNCS.toggle_shop`, `update_blind_select` | after a boss: `TagN` x2, `boss`, `orbital` x3 |
+| `blind_select` | `G.FUNCS.toggle_shop`, `update_blind_select` | after a boss: `orbital` x3 |
 | `blind_skip` | `G.FUNCS.skip_blind` | keys of the tag gained (e.g. `Joker1topN`, `boss` for Boss Tag) |
 | `tag_pack` | `Tag:apply_to_run` | a tag opened a free pack on the blind screen; logged before the event it interrupts |
 
 `create_card`: `soul_TYPEN` (packs only; twice for Spectral) -> `rarityN+append` -> `Joker{rarity}{append}N` -> `_resampleK`
-(K from 2, while the pick is `UNAVAILABLE`) -> `stake_shop_joker_eternalN` (shop, stake 4+) -> `edi{append}N`.
+(K from 2, while the pick is `UNAVAILABLE`) -> `etperpollN` (shop) or `packetperN` (Buffoon Pack), at every stake -> `ssjrN` or `packssjrN` (stake 8) -> `edi{append}N`.
 The shop after the ante-N boss already uses ante N+1. Rerolled or skipped cards leave `used_jokers`, so they can appear
 again; cards still on display cannot.
 
@@ -50,7 +51,7 @@ One JSON object per line. Every event has `ev`, `ante` (when logged) and `rng` (
 - `pack`: `slot key contents`, plus `hand` for Arcana/Spectral; `tag_pack`: `state contents`, plus `hand`
 - `blind_select`: `info`; `blind_skip`: `skipped info`
 - `info`: `ante round on_deck dollars boss voucher tag_small tag_big blind_states idol mail ancient castle tags used_vouchers`
-- card: `key set cost`, optional `front edition seal eternal`. Fronts are `P_CARDS` keys (`S_A`, `H_T`), lists of them are space-joined.
+- card: `key set cost`, optional `front edition seal eternal perishable rental`. Fronts are `P_CARDS` keys (`S_A`, `H_T`), lists of them are space-joined.
 
 `"s":"nan"` is real: `pseudohash("erratic7LB2WVPK")` divides by zero, the key stays NaN, and every draw is equal
 (52 Tens of Spades). A C port must reproduce NaN seeding for the two `7LB2WVPK_b_erratic` files.
@@ -65,7 +66,9 @@ One JSON object per line. Every event has `ev`, `ante` (when logged) and `rng` (
 randomises per process, so only the draw is meaningful, not the hand name. Charm/Meteor Tag packs report no pack key because
 the game picks between two art variants with unseeded `math.random`; contents are seeded.
 
-This version has only the Eternal sticker (`stake_shop_joker_eternal`, stake 4+). Perishable/Rental do not exist in 1.0.0n.
+Stickers: Eternal if `etperpoll` > .7 (stake 4+), Perishable if in (.4, .7] (stake 7+), Rental if `ssjr` > .7 (stake 8).
+
+The first pack of the first shop is always a normal Buffoon Pack. Its key ends in `_1` or `_2` by unseeded `math.random`, so treat both as equal.
 
 ## Interpreter protocol (`oracle.lua`)
 

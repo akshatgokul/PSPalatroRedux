@@ -128,7 +128,15 @@ int test_vouchers(void)
                 TEST_ASSERT(voucher_redeem(&s_state, i));
             }
         }
-        TEST_ASSERT_EQ_INT(seedrun_next_voucher(&s_state, false), -1);
+        // 1.0.1o common_events.lua:2046: an empty voucher pool offers Blank again, and it can be redeemed again
+        TEST_ASSERT_EQ_INT(seedrun_next_voucher(&s_state, false), VOUCHER_BLANK);
+        s_state.current_ante_voucher = VOUCHER_BLANK;
+        voucher_shop_enter(&s_state);
+        TEST_ASSERT_EQ_INT(s_state.shop.voucher_count, 1);
+        s_state.wealth = 100;
+        TEST_ASSERT(voucher_buy_from_shop(&s_state, 0, false));
+        TEST_ASSERT_EQ_INT(s_state.wealth, 100 - voucher_buy_price(&s_state));
+        TEST_ASSERT_EQ_INT(s_state.shop.voucher_count, 0);
     }
 
     // ---------- Shop voucher persistence across shops & rerolls, new ante roll, extra vouchers ----------

@@ -48,8 +48,8 @@ static void tag_level_up_poker_hand(struct GameState *state, int poker_hand, int
         30, // FOUR_OF_A_KIND (Mars)
         40, // STRAIGHT_FLUSH (Neptune)
         35, // FIVE_OF_A_KIND (Planet X)
-        40, // FLUSH_HOUSE (Ceres) — balatro_src/game.lua:1949
-        40  // FLUSH_FIVE (Eris) — balatro_src/game.lua:1948
+        40, // FLUSH_HOUSE (Ceres)
+        50  // FLUSH_FIVE (Eris) — 1.0.1o game.lua:2002
     };
     static const int add_mult[GAME_POKER_HAND_COUNT] = {
         0, // NONE
@@ -57,14 +57,14 @@ static void tag_level_up_poker_hand(struct GameState *state, int poker_hand, int
         1, // PAIR
         1, // TWO_PAIR
         2, // THREE_OF_A_KIND
-        2, // STRAIGHT — balatro_src/game.lua:1955
+        3, // STRAIGHT — 1.0.1o game.lua:2009
         2, // FLUSH
         2, // FULL_HOUSE
         3, // FOUR_OF_A_KIND
-        3, // STRAIGHT_FLUSH — balatro_src/game.lua:1951
+        4, // STRAIGHT_FLUSH — 1.0.1o game.lua:2005
         3, // FIVE_OF_A_KIND
-        3, // FLUSH_HOUSE — balatro_src/game.lua:1949
-        3  // FLUSH_FIVE — balatro_src/game.lua:1948
+        4, // FLUSH_HOUSE — 1.0.1o game.lua:2003
+        3  // FLUSH_FIVE
     };
 
     if (poker_hand <= GAME_POKER_HAND_NONE || poker_hand >= GAME_POKER_HAND_COUNT) return;

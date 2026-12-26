@@ -27,7 +27,7 @@ local function card_str(c, no_id)
   if c.base.suit and center ~= 'c_base' then out[#out+1] = center end
   if c.edition then out[#out+1] = c.edition.type end
   if c.seal then out[#out+1] = c.seal end
-  if c.ability.eternal then out[#out+1] = 'eternal' end
+  for _, k in ipairs{'eternal', 'perishable', 'rental'} do if c.ability[k] then out[#out+1] = k end end
   if c.debuff then out[#out+1] = 'debuff' end
   if c.facing == 'back' and (c.area == G.hand or c.area == G.jokers) then out[#out+1] = 'flipped' end
   if c.ability.forced_selection then out[#out+1] = 'forced' end
@@ -75,7 +75,9 @@ local function snapshot()
     visible_hands = set{}, vouchers = keys_of(g.used_vouchers), pool_flags = keys_of(g.pool_flags), tags = set{},
     rates = {joker = g.joker_rate, tarot = g.tarot_rate, planet = g.planet_rate, spectral = g.spectral_rate,
       playing_card = g.playing_card_rate, edition = g.edition_rate},
-    eternals_in_shop = g.modifiers.enable_eternals_in_shop or false, flipped_cards = g.modifiers.flipped_cards or 0,
+    eternals_in_shop = g.modifiers.enable_eternals_in_shop or false,
+    perishables_in_shop = g.modifiers.enable_perishables_in_shop or false, rentals_in_shop = g.modifiers.enable_rentals_in_shop or false,
+    flipped_cards = g.modifiers.flipped_cards or 0,
     boss = rr.blind_choices.Boss, voucher = cr.voucher, tag_small = rr.blind_tags.Small, tag_big = rr.blind_tags.Big,
     idol = cr.idol_card.suit..'_'..cr.idol_card.rank, mail = cr.mail_card.rank, ancient = cr.ancient_card.suit,
     castle = cr.castle_card.suit, last_tarot_planet = g.last_tarot_planet or 'none', ecto_minus = g.ecto_minus or 1,
@@ -94,6 +96,8 @@ local function snapshot()
     if a.invis_rounds then t.invis_rounds = a.invis_rounds end
     if a.mult ~= 0 then t.mult = a.mult end
     if a.x_mult ~= 1 then t.x_mult = a.x_mult end
+    if a.perishable then t.perish_tally = a.perish_tally end
+    if a.yorick_discards then t.yorick_discards = a.yorick_discards end
     if next(t) then s.joker_state[tostring(M.card_id(c))] = t end
   end
   if G.STATE == G.STATES.SHOP then
@@ -183,6 +187,8 @@ local function modify(card, spec) -- "S_A+m_glass+foil+Red"; an empty front keep
     if word:find('^m_') then card:set_ability((assert(G.P_CENTERS[word], spec)))
     elseif word:find('^%u') then card:set_seal(word, true)
     elseif word == 'eternal' then card:set_eternal(true)
+    elseif word == 'perishable' then card:set_perishable(true)
+    elseif word == 'rental' then card:set_rental(true)
     else card:set_edition({[word] = true}, true, true) end
   end
 end

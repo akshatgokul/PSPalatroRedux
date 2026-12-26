@@ -1,9 +1,8 @@
 #pragma once
 
-// core/balapool.h: the seeded draws of Balatro 1.0.0n-FULL, call for call.
+// core/balapool.h: the seeded draws of Balatro 1.0.1o-FULL, call for call.
 // Pure logic over BalaState; the only other state is the key table in core/ljrng.
 // Cards are BC_* ids (core/pool_data.h); bala_centers[id].key is the game's key string.
-// This version of the game has no perishable or rental stickers.
 
 #include <stdio.h>
 #include <stdint.h>
@@ -19,6 +18,9 @@
 #define BALA_KEY_LEN      64
 #define BALA_UNAVAILABLE  (-1)
 #define BALA_NIL          (-1)  // "nil" for a rarity or a forced key
+
+// The area argument of create_card: only cards of the shop and of packs roll stickers.
+enum { BAREA_NONE, BAREA_SHOP, BAREA_PACK };
 
 typedef enum { BED_NONE, BED_FOIL, BED_HOLO, BED_POLYCHROME, BED_NEGATIVE } BalaEdition;
 typedef enum { BSEAL_NONE, BSEAL_GOLD, BSEAL_RED, BSEAL_BLUE, BSEAL_PURPLE } BalaSeal;
@@ -36,7 +38,7 @@ typedef struct
     int8_t  front;      // index into bala_cards, or -1
     uint8_t edition;    // BalaEdition
     uint8_t seal;       // BalaSeal
-    uint8_t eternal;
+    uint8_t eternal, perishable, rental;
     int8_t  to_do_hand; // To Do List only: BalaHand, else -1
     int32_t sort_id;    // creation order; shuffles sort by it first
 } BalaCard;
@@ -56,6 +58,7 @@ typedef struct
     uint8_t used_vouchers[BC_COUNT];
     uint8_t banned[BC_COUNT];
     uint8_t banned_tags[BTAG_COUNT];
+    uint8_t banned_bosses[BBL_COUNT];
     uint8_t locked[BC_COUNT];           // center.unlocked == false; all 0 = full profile
     uint8_t undiscovered[BC_COUNT];     // only the tag requirements read this
     bool    showman;                    // an undebuffed Showman is owned
@@ -65,6 +68,8 @@ typedef struct
 
     double  joker_rate, tarot_rate, planet_rate, spectral_rate, playing_card_rate, edition_rate;
     bool    eternals_in_shop;           // stake >= 4
+    bool    perishables_in_shop;        // stake >= 7
+    bool    rentals_in_shop;            // stake >= 8
     bool    all_eternal;                // challenge modifier
 
     // Blinds and tags.
@@ -83,6 +88,7 @@ typedef struct
     int16_t  voucher;                   // current_round.voucher, or BC_NONE
     int16_t  shop_vouchers[BALA_MAX_VOUCHERS];
     int      shop_voucher_count;
+    bool     first_shop_buffoon;        // the run's guaranteed Buffoon Pack was given
     int16_t  packs[2];                  // current_round.used_packs; BC_NONE = not rolled yet
 
     // G.playing_cards, and the deck area as indices into it (dealt from the end).
@@ -94,7 +100,7 @@ typedef struct
 
     // Per-round picks; fronts are bala_cards indices, or -1 when there is no valid card.
     int      idol_front, mail_front, castle_front;
-    char     ancient_suit;              // 'S','H','C','D'
+    char     ancient_suit;              // 'S','H','C','D'; 0 = none yet
 
     bool     overflow;                  // sticky, see bala_overflowed
 } BalaState;
@@ -113,8 +119,8 @@ void bala_init(BalaState *st, int back, int stake);
 void bala_start_run(BalaState *st, const char *seed);
 void bala_shuffle_deck(BalaState *st, const char *key); // key e.g. "nr3", "cashout3"
 void bala_end_round(BalaState *st, bool boss_defeated); // a boss also raises the ante and draws the voucher
-void bala_next_blind_tags(BalaState *st);               // leaving the shop after a boss
-void bala_next_boss(BalaState *st);                     // blind select after a boss
+void bala_next_blind_tags(BalaState *st);               // cash-out after a boss, before the shop
+void bala_next_boss(BalaState *st);                     // right after the tags
 void bala_reroll_boss(BalaState *st);
 
 // --- Shop -----------------------------------------------------------------
@@ -142,10 +148,10 @@ void bala_card_removed(BalaState *st, int center);      // discarded without bei
 int  bala_get_current_pool(BalaState *st, BalaType type, double rarity, bool legendary, const char *append,
                            int16_t *pool, char *pool_key);
 BalaEdition bala_poll_edition(const BalaState *st, const char *key, double mod, bool no_neg, bool guaranteed);
-BalaCard bala_create_card(BalaState *st, BalaType type, bool in_shop, bool legendary, double rarity,
+BalaCard bala_create_card(BalaState *st, BalaType type, int area, bool legendary, double rarity,
                           bool soulable, int forced, const char *append);
 BalaCard bala_create_card_for_shop(BalaState *st);
-int  bala_get_pack(const BalaState *st, const char *key, int kind); // kind BalaPackKind, or -1 for any
+int  bala_get_pack(BalaState *st, const char *key, int kind); // kind BalaPackKind, or -1 for any
 int  bala_get_new_boss(BalaState *st);
 int  bala_get_next_tag_key(BalaState *st, const char *append);
 int  bala_get_next_voucher_key(BalaState *st, bool from_tag);

@@ -1,17 +1,17 @@
 # Golden files for in-round rolls
 
-Output of the real Balatro 1.0.0n-FULL Lua, run headless by `tools/oracle/`. Never edit by hand. `../golden/` covers the
+Output of the real Balatro 1.0.1o-FULL Lua, run headless by `tools/oracle/`. Never edit by hand. `../golden/` covers the
 plain shop loop; these files cover every other seeded roll. `SITES.md` lists all call sites and which file proves each one.
 
 ## Regenerate
 
-From the repo root, in Git Bash. Set `BALATRO_SRC` only if `balatro_src/` is not in a parent folder.
+From the repo root, in Git Bash. Set `BALATRO_SRC` to the folder with the 1.0.1o Lua; any other version is refused.
 
 ```sh
 sh tools/oracle/make_rolls.sh tests/parity/golden_rolls            # all files, about 30 s; JOBS=9 LUAJIT=... optional
 sh tools/oracle/make_rolls.sh tests/parity/golden_rolls '^glass$'  # one site
 luajit tools/oracle/check_rolls.lua tests/parity/golden_rolls/*.jsonl
-luajit tools/oracle/sites.lua PATH/TO/balatro_src tests/parity/golden_rolls/*.jsonl > tests/parity/golden_rolls/SITES.md
+luajit tools/oracle/sites.lua $BALATRO_SRC tests/parity/golden_rolls/*.jsonl > tests/parity/golden_rolls/SITES.md
 ```
 
 To add a case, edit `tools/oracle/roll_cases.lua` (setup, button to press, seed windows), then run the commands above.
@@ -33,7 +33,7 @@ To add a case, edit `tools/oracle/roll_cases.lua` (setup, button to press, seed 
 | `chance` | `key`, `odds`, `hits` = successes observed in the game. A roll succeeds if `r < before.probability/odds`. `first`: only the first roll of the key is the chance roll. `fixed`: the probability is always 1/odds |
 
 **Cards** are strings: `12:S_A+m_glass+foil+Red+debuff`. First an id, then the front (`S_A` = ace of spades, `T` = ten) or, for
-jokers and consumables, the center key; then, if present: enhancement, edition, seal (capitalised), `eternal`, `debuff`,
+jokers and consumables, the center key; then, if present: enhancement, edition, seal (capitalised), `eternal`, `perishable`, `rental`, `debuff`,
 `flipped`, `forced`. Ids in `before` follow the game's `sort_id` order, so sorting by id gives the order used by
 `pseudorandom_element` and `pseudoshuffle`. Cards made later get higher numbers in the order they were first seen.
 
@@ -73,11 +73,19 @@ game's `G.FORCE_BOSS`/`G.FORCE_TAG` switches, so `boss` is not rolled at run sta
   all jokers, one roll per scoring glass card, whatever the retriggers. Held cards (Reserved Parking) come between.
 - Wheel of Fortune uses one key three times: chance, joker, edition. Familiar and Incantation use one key for rank, then suit.
 - `create_card` for a joker always polls the edition, even for forced rarities. The Soul also rolls a rarity and ignores it.
-- 8 Ball and Purple Seal share the suffix `8ba` but use different types, so the keys are `Planet8ba1` and `Tarot8ba1`.
+- 8 Ball and Purple Seal both make Tarots with the suffix `8ba`, so they share the key `Tarot8ba1`. 8 Ball first rolls `8ball`, once per
+  scored 8 and retrigger, and not at all when consumables are full.
+- Blue Seal rolls nothing: it makes the planet of the last played hand.
+- A legendary joker uses the key `Joker4`, without suffix or ante. The first one is therefore fixed by the seed (`soul.jsonl`).
+- Every joker made for the shop or a Buffoon Pack polls a sticker at every stake (`etperpollN`, `packetperN`), before its edition. `ssjrN` and
+  `packssjrN` (Rental) are rolled at stake 8 only. A sticker the joker does not allow is simply lost.
+- The Ancient Joker suit is picked from the other three suits; only the first roll of a run has four choices.
+- Banned bosses of a challenge are missing from the `boss` list (`reroll_boss.jsonl`, case `jokerless_bans_bosses`).
 - Every new To Do List card rolls `to_do`: shop display, Ankh and Invisible Joker copies (result then replaced by the original's
   hand), and even the collection page that shows it (case `collection_page_rolls_too`).
 - The Hook rolls after the played cards left the hand, before scoring. Its discards trigger Purple Seals but not Burnt Joker.
 - With all cards Stone, round end rolls only `ancN`. Idol, Mail and Castle keys are not touched.
+- After a boss, cash out rolls both tags and the boss of the new ante, before the shop. Leaving the shop only rolls `orbital`.
 - After a boss, the ante goes up before the voucher and the four round-end rolls, so they use the new ante.
 - With Illusion, `illusion` is rolled for every shop slot, also when the slot becomes a joker.
 - X-ray Vision ignores Oops! All 6s.

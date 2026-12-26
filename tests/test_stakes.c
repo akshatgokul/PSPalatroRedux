@@ -1,4 +1,4 @@
-// tests/test_stakes.c — all 8 Stakes (cumulative, v1.0.0n) & Eternal stickers.
+// tests/test_stakes.c — all 8 Stakes (cumulative, v1.0.1o) & Eternal stickers.
 
 #include "tests.h"
 #include "../src/core/stakes.h"
@@ -28,9 +28,7 @@ static struct Joker shop_joker(void)
 {
     st_gs.shop.total_items = 1;
     do seedrun_shop_item(&st_gs, 0); while (st_gs.shop.items[0].type != ITEM_TYPE_JOKER);
-    struct Joker j = st_gs.shop.items[0].info.joker;
-    stake_roll_joker_stickers(&st_gs, &j, true);
-    return j;
+    return st_gs.shop.items[0].info.joker;
 }
 
 int test_stakes(void)
@@ -90,9 +88,9 @@ int test_stakes(void)
     TEST_ASSERT_EQ_INT(st_gs.base_hand_size, 8);
     TEST_ASSERT(strstr(stake_get_def(STAKE_ORANGE)->description, "Perishable") != NULL);
 
-    // Gold Stake: -1 hand size (1.0.0n) and Rental stickers (1.0.1f), cumulative Orange/Purple/Blue/Black/Green/Red
+    // Gold Stake: Rental stickers and no hand size change (1.0.1o game.lua:2059), cumulative Orange/Purple/Blue/Black/Green/Red
     st_reset(STAKE_GOLD);
-    TEST_ASSERT_EQ_INT(st_gs.base_hand_size, 7);
+    TEST_ASSERT_EQ_INT(st_gs.base_hand_size, 8);
     TEST_ASSERT_EQ_INT(st_gs.total_discards, 2);
     TEST_ASSERT_EQ_INT(st_gs.ante_score_scaling, 2);
     TEST_ASSERT_EQ_INT(stake_small_blind_reward(STAKE_GOLD), 0);
@@ -113,8 +111,16 @@ int test_stakes(void)
     TEST_ASSERT(!stake_joker_perishable_compat(JOKER_TYPE_VAMPIRE));
     TEST_ASSERT(!stake_joker_perishable_compat(JOKER_TYPE_RIDE_THE_BUS));
     TEST_ASSERT(!stake_joker_perishable_compat(JOKER_TYPE_MADNESS));
+    // perishable_compat = false on exactly 18 centers (1.0.1o game.lua:368-520)
+    int not_perishable = 0;
+    for (int t = 0; t < JOKER_TYPE_COUNT; t++) not_perishable += !stake_joker_perishable_compat(t);
+    TEST_ASSERT_EQ_INT(not_perishable, 18);
+    TEST_ASSERT(stake_joker_perishable_compat(JOKER_TYPE_CAMPFIRE));        // game.lua:478
+    TEST_ASSERT(stake_joker_perishable_compat(JOKER_TYPE_THROWBACK));
+    TEST_ASSERT(stake_joker_perishable_compat(JOKER_TYPE_HIT_THE_ROAD));
+    TEST_ASSERT(stake_joker_perishable_compat(JOKER_TYPE_CANIO));
+    TEST_ASSERT(stake_joker_perishable_compat(JOKER_TYPE_YORICK));          // game.lua:524
     TEST_ASSERT(stake_joker_perishable_compat(JOKER_TYPE_JOKER));
-    TEST_ASSERT(stake_joker_perishable_compat(JOKER_TYPE_BLUEPRINT));
 
     // 3. Sticker spawn probabilities across stakes
     {
@@ -142,7 +148,7 @@ int test_stakes(void)
         TEST_ASSERT_EQ_INT(pe, 0);
         TEST_ASSERT_EQ_INT(re, 0);
 
-        // Orange Stake (Update 1.0.1f): ~30% Eternal, ~30% Perishable, 0% Rental
+        // Orange Stake (common_events.lua:2137-2145): ~30% Eternal, ~30% Perishable, 0% Rental
         st_reset(STAKE_ORANGE);
         et = pe = re = et_n = pe_n = 0;
         for (int i = 0; i < 4000; i++)
@@ -155,10 +161,10 @@ int test_stakes(void)
             if (j.rental) re++;
         }
         TEST_ASSERT_EQ_DBL((double)et / et_n, 0.30, 0.03);
-        TEST_ASSERT_EQ_DBL((double)pe / pe_n, 0.30, 0.03); // Update 1.0.1f: 30% Perishable
+        TEST_ASSERT_EQ_DBL((double)pe / pe_n, 0.30, 0.03);
         TEST_ASSERT_EQ_INT(re, 0);
 
-        // Gold Stake (Update 1.0.1f): ~30% Eternal, ~30% Perishable, ~30% Rental
+        // Gold Stake: ~30% Eternal, ~30% Perishable, ~30% Rental
         st_reset(STAKE_GOLD);
         et = pe = re = et_n = pe_n = 0;
         for (int i = 0; i < 5000; i++)
@@ -171,8 +177,8 @@ int test_stakes(void)
             if (j.rental) re++;
         }
         TEST_ASSERT_EQ_DBL((double)et / et_n, 0.30, 0.03);
-        TEST_ASSERT_EQ_DBL((double)pe / pe_n, 0.30, 0.03); // Update 1.0.1f
-        TEST_ASSERT_EQ_DBL(re / 5000.0, 0.30, 0.03); // Update 1.0.1f: 30% Rental
+        TEST_ASSERT_EQ_DBL((double)pe / pe_n, 0.30, 0.03);
+        TEST_ASSERT_EQ_DBL(re / 5000.0, 0.30, 0.03);
 
         // Incompatible jokers never get Eternal / Perishable
         for (int i = 0; i < 2000; i++)
@@ -257,14 +263,14 @@ int test_stakes(void)
 
         for (int r = 1; r <= 4; r++)
         {
-            stake_end_of_round_jokers(&st_gs);
+            stake_end_of_round_joker(&st_gs, 0);
             TEST_ASSERT_EQ_INT(st_gs.jokers.jokers[0].perish_tally, 5 - r);
             TEST_ASSERT(!st_gs.jokers.jokers[0].debuffed);
             TEST_ASSERT(!stake_joker_is_perished(&st_gs.jokers.jokers[0]));
         }
 
         // 5th round -> perished & debuffed
-        stake_end_of_round_jokers(&st_gs);
+        stake_end_of_round_joker(&st_gs, 0);
         TEST_ASSERT_EQ_INT(st_gs.jokers.jokers[0].perish_tally, 0);
         TEST_ASSERT(st_gs.jokers.jokers[0].debuffed);
         TEST_ASSERT(stake_joker_is_perished(&st_gs.jokers.jokers[0]));
@@ -299,7 +305,7 @@ int test_stakes(void)
         r2->value = 2;
         r2->rental = true;
 
-        int fee = stake_end_of_round_jokers(&st_gs);
+        int fee = stake_end_of_round_joker(&st_gs, 0) + stake_end_of_round_joker(&st_gs, 1);
         TEST_ASSERT_EQ_INT(fee, 6);
         TEST_ASSERT_EQ_INT(st_gs.wealth, 4);
     }

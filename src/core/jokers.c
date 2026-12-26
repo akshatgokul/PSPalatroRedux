@@ -286,11 +286,17 @@ int joker_draw_consumable(const struct GameState *state, enum ItemType set, cons
     char key[DRAW_KEY_LEN];
     snprintf(key, sizeof(key), "%s%s%d", name, append, joker_run_ante(state));
     int pick = draw_from_pool(available, count, key);
-    if (pick < 0) return set == ITEM_TYPE_TAROT ? TAROT_TYPE_FOOL : set == ITEM_TYPE_PLANET ? PLANET_TYPE_PLUTO : SPECTRAL_TYPE_INCANTATION;
+    if (pick < 0) return set == ITEM_TYPE_TAROT ? TAROT_TYPE_STRENGTH : set == ITEM_TYPE_PLANET ? PLANET_TYPE_PLUTO : SPECTRAL_TYPE_INCANTATION;
     return set == ITEM_TYPE_PLANET ? planets[pick] : pick;
 }
 
 struct Joker joker_draw_new(const struct GameState *state, int rarity, const char *append)
+{
+    static const bool none[JOKER_TYPE_COUNT];
+    return joker_draw_new_except(state, rarity, append, none);
+}
+
+struct Joker joker_draw_new_except(const struct GameState *state, int rarity, const char *append, const bool unavailable[JOKER_TYPE_COUNT])
 {
     char key[DRAW_KEY_LEN];
     int ante = joker_run_ante(state);
@@ -312,9 +318,10 @@ struct Joker joker_draw_new(const struct GameState *state, int rarity, const cha
         if (g_joker_types[type].rarity != rarity) continue;
         types[count] = type;
         available[count++] = (showman || !is_type_in_use(state, ITEM_TYPE_JOKER, type)) &&
-            joker_in_shop_pool(state, type, extinct) && !challenge_is_banned(challenge_active(), CH_BAN_JOKER, type);
+            !unavailable[type] && joker_in_shop_pool(state, type, extinct) && !challenge_is_banned(challenge_active(), CH_BAN_JOKER, type);
     }
-    snprintf(key, sizeof(key), "Joker%d%s%d", rarity + 1, append, ante);
+    if (rarity == JOKER_RARITY_LEGENDARY) snprintf(key, sizeof(key), "Joker4");     // 1.0.1o common_events.lua:1971,2052: no append, no ante
+    else snprintf(key, sizeof(key), "Joker%d%s%d", rarity + 1, append, ante);
     int pick = draw_from_pool(available, count, key);
 
     struct Joker joker;
@@ -395,11 +402,11 @@ bool joker_blackboard_active(struct Card *const held[], int held_count, bool sme
 
 // Vanilla fills each suit at most once: non-Wild cards first (first matching
 // suit in `order` that is still empty), then Wild cards the same way.
-static void fill_suits_once(struct Card *const cards[], int count, bool smeared, const int order[4], bool wild_pass, int suits[4])
+static void fill_suits_once(struct Card *const cards[], int count, bool smeared, const int order[4], bool wild_pass, bool debuffed_too, int suits[4])
 {
     for (int i = 0; i < count; i++)
     {
-        if (cards[i]->debuffed) continue;
+        if (cards[i]->debuffed && !debuffed_too) continue;
         if ((cards[i]->enhancement == CARD_ENHANCEMENT_WILD) != wild_pass) continue;
         for (int k = 0; k < 4; k++)
         {
@@ -416,8 +423,8 @@ bool joker_flower_pot_active(struct Card *const scoring[], int scoring_count, bo
 {
     static const int order[4] = { CARD_SUIT_HEARTS, CARD_SUIT_DIAMONDS, CARD_SUIT_SPADES, CARD_SUIT_CLUBS };
     int suits[4] = { 0, 0, 0, 0 };
-    fill_suits_once(scoring, scoring_count, smeared, order, false, suits);
-    fill_suits_once(scoring, scoring_count, smeared, order, true, suits);
+    fill_suits_once(scoring, scoring_count, smeared, order, false, true, suits);      // 1.0.1o card.lua:3814: is_suit(suit, true) ignores the debuff
+    fill_suits_once(scoring, scoring_count, smeared, order, true, false, suits);
     return suits[0] > 0 && suits[1] > 0 && suits[2] > 0 && suits[3] > 0;
 }
 
@@ -437,7 +444,7 @@ bool joker_seeing_double_active(struct Card *const scoring[], int scoring_count,
         }
     }
     // Wild cards fill Clubs first, then any other still-empty suit
-    fill_suits_once(scoring, scoring_count, smeared, wild_order, true, suits);
+    fill_suits_once(scoring, scoring_count, smeared, wild_order, true, false, suits);
 
     return suits[CARD_SUIT_CLUBS] > 0 &&
            (suits[CARD_SUIT_HEARTS] > 0 || suits[CARD_SUIT_DIAMONDS] > 0 || suits[CARD_SUIT_SPADES] > 0);
@@ -664,8 +671,7 @@ bool joker_sixth_sense_triggers(int hands_played_in_round, struct Card *const pl
 {
     if (hands_played_in_round != 0 || played_count != 1) return false;
     const struct Card *card = played[0];
-    if (card->debuffed || card->enhancement == CARD_ENHANCEMENT_STONE) return false;
-    return card->rank == CARD_RANK_6;
+    return card->enhancement != CARD_ENHANCEMENT_STONE && card->rank == CARD_RANK_6;   // a debuffed 6 counts (card.lua:2604 get_id)
 }
 
 bool joker_trading_card_triggers(int discards_used_before, int discarded_count, bool is_hook_discard)
@@ -697,7 +703,7 @@ bool joker_turtle_bean_end_of_round(struct Joker *joker)
     return false;
 }
 
-// ---------- Scaling jokers (vanilla card.lua calculate_joker, 1.0.0n values) ----------
+// ---------- Scaling jokers (vanilla card.lua calculate_joker, 1.0.1o values) ----------
 
 #define LOYALTY_EVERY       5
 #define YORICK_DISCARDS     23
@@ -710,7 +716,6 @@ bool joker_on_hand_before(struct Joker *joker, struct Card *const played[], int 
     {
         case JOKER_TYPE_VAMPIRE:
         {
-            // balatro_src/game.lua:438 config = {extra = 0.2, Xmult = 1}
             int stripped = 0;
             for (int i = 0; i < played_count; i++)
             {
@@ -785,7 +790,7 @@ bool joker_on_card_discarded(struct Joker *joker, const struct Card *card, bool 
             joker->param1 += 50;
             return true;
         case JOKER_TYPE_YORICK:
-            // 1.0.1f: starts at X1, gains X1 every 23 cards discarded
+            // starts at X1, gains X1 every 23 cards discarded
             if (--joker->param2 > 0) return false;
             joker->param2 = 23;
             joker->param1 += 100;
@@ -804,7 +809,6 @@ bool joker_on_planet_used(struct Joker *joker)
 
 bool joker_on_card_sold(struct Joker *joker)
 {
-    // balatro_src/game.lua:477 config = {extra = 0.5}
     if (joker->debuffed || joker->type != JOKER_TYPE_CAMPFIRE) return false;
     joker->param1 += 25;
     return true;
@@ -827,7 +831,6 @@ bool joker_on_cards_destroyed(struct Joker *joker, int faces, int glass)
     }
     if (joker->type == JOKER_TYPE_GLASS_JOKER && glass > 0)
     {
-        // balatro_src/game.lua:493 config = {extra = 0.5, Xmult = 1}
         joker->param1 += 75 * glass;
         return true;
     }
@@ -851,7 +854,7 @@ int joker_erosion_mult(int starting_deck_size, int deck_count)
     return starting_deck_size > deck_count ? 4 * (starting_deck_size - deck_count) : 0;
 }
 
-// ---------- Invisible Joker, Fortune Teller, Mail-In Rebate (balatro_src 1.0.0n) ----------
+// ---------- Invisible Joker, Fortune Teller, Mail-In Rebate (1.0.1o) ----------
 
 bool joker_invisible_end_of_round(struct Joker *joker)
 {
@@ -891,6 +894,28 @@ bool joker_invisible_on_sell(struct Jokers *jokers, int self_index, int max_slot
 
     jokers->jokers[jokers->joker_count++] = copy;
     return true;
+}
+
+int joker_cloud_9_dollars(const struct CardReferences *full_deck)
+{
+    int nines = 0;
+    for (int i = 0; i < full_deck->card_count; i++)
+        nines += full_deck->cards[i]->rank == CARD_RANK_9 && full_deck->cards[i]->enhancement != CARD_ENHANCEMENT_STONE;
+    return nines;
+}
+
+bool joker_drivers_license_active(const struct CardReferences *full_deck)
+{
+    int enhanced = 0;
+    for (int i = 0; i < full_deck->card_count; i++) enhanced += full_deck->cards[i]->enhancement != CARD_ENHANCEMENT_NONE;
+    return enhanced >= 16;
+}
+
+int joker_satellite_dollars(uint16_t planets_used)
+{
+    int count = 0;
+    for (; planets_used != 0; planets_used >>= 1) count += planets_used & 1;
+    return count;
 }
 
 int joker_fortune_teller_mult(int tarots_used)

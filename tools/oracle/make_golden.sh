@@ -1,8 +1,11 @@
 #!/bin/sh
-# Regenerate golden files: make_golden.sh OUT_DIR [PATTERN]
+# Regenerate golden files: make_golden.sh [OUT_DIR [PATTERN]]; BALATRO_SRC = folder of the 1.0.1o Lua
+# Without arguments: everything in tests/parity/golden, then tests/parity/pools.
 # PATTERN is a grep filter over jobs (SEED:DECK:STAKE:VARIANT). LUAJIT and JOBS (default 6) override.
+set -e
 here=$(dirname "$0")
-out=${1:?usage: make_golden.sh OUT_DIR [PATTERN]}
+parity=$here/../../tests/parity
+out=${1:-$parity/golden}
 LUAJIT=${LUAJIT:-/s/work/psp-balatro-parity/luajit-src/src/luajit.exe}
 mkdir -p "$out"
 
@@ -17,3 +20,10 @@ for v in base skip; do
   for d in $decks; do for s in $others; do echo "$s:$d:1:$v"; done; done
   for k in 2 3 4 5 6 7 8; do for s in ABCD1234 7LB2WVPK K9QF7M3X; do echo "$s:b_red:$k:$v"; done; done
 done | grep -e "${2:-.}" | xargs -P "${JOBS:-6}" -n 1 "$LUAJIT" "$here/scenario.lua" "$out"
+[ $# -eq 0 ] || exit 0
+
+# "states" runs, then the hand names only the game's own lua51.dll can give (needs 64-bit python)
+echo "7LB2WVPK:b_zodiac:4 K9QF7M3X:b_abandoned:8 PSPARITY:b_checkered:5 TESTSEED:b_erratic:8 UV6E2YRB:b_magic:4
+ZZZZZZZZ:b_ghost:1 ABCD1234:b_red:1 ABCD1234:b_red:1:double ABCD1234:b_red:1:vouchers ABCD1234:b_red:1:endless" |
+  xargs -P "${JOBS:-6}" -n 1 "$LUAJIT" "$parity/pools/states.lua" "$here/" "$parity/pools/golden"
+python "$parity/pools/hands_dll.py"

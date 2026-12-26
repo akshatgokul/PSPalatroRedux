@@ -85,7 +85,7 @@ for line in io.lines() do
       local fn = type(c) == 'table' and cmds[c.cmd] or error('unknown cmd', 0)
       return fn(c)
     end)
-    if not ok then out = {error = tostring(out):gsub('^.*[/\\]balatro_src', 'balatro_src')} end
+    if not ok then out = {error = tostring(out):gsub('^.*[/\\]([%w_]+%.lua:)', '%1')} end
     out.ok = ok
     out.rng = M.take_log()
     out.keys = {}

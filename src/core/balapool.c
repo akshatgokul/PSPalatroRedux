@@ -138,7 +138,9 @@ int bala_get_current_pool(BalaState *st, BalaType type, double rarity, bool lege
         }
         if (type == BTYPE_JOKER)
         {
-            snprintf(pool_key, BALA_KEY_LEN, "Joker%d%s%d", (int)(id - BPOOL_JOKER1) + 1, append, st->ante);
+            // common_events.lua:1971,2052: the legendary key has no append and no ante.
+            if (legendary) snprintf(pool_key, BALA_KEY_LEN, "Joker4");
+            else snprintf(pool_key, BALA_KEY_LEN, "Joker%d%s%d", (int)(id - BPOOL_JOKER1) + 1, append, st->ante);
         }
     }
     if (type != BTYPE_JOKER)
@@ -152,7 +154,7 @@ int bala_get_current_pool(BalaState *st, BalaType type, double rarity, bool lege
         switch (type)
         {
             case BTYPE_TAROT:
-            case BTYPE_TAROT_PLANET: pool[0] = BC_C_FOOL; break;
+            case BTYPE_TAROT_PLANET: pool[0] = BC_C_STRENGTH; break;
             case BTYPE_PLANET:       pool[0] = BC_C_PLUTO; break;
             case BTYPE_SPECTRAL:     pool[0] = BC_C_INCANTATION; break;
             case BTYPE_VOUCHER:      pool[0] = BC_V_BLANK; break;
@@ -200,8 +202,24 @@ int bala_get_next_tag_key(BalaState *st, const char *append)
     return draw_from_pool(st, pool, n, key);
 }
 
-int bala_get_pack(const BalaState *st, const char *key, int kind)
+// The bare math.random calls of Card:init (card.lua:47, the discard position) and of Card:start_materialize
+// (card.lua:4335, the way it wobbles). Only get_pack ever reads the state they leave.
+static void card_built(bool materialize)
 {
+    for (int i = 0; i < (materialize ? 4 : 3); i++) (void)lj_random();
+}
+
+int bala_get_pack(BalaState *st, const char *key, int kind)
+{
+    // common_events.lua:1945: the first pack of the run is a Buffoon Pack and rolls no key. Which of the two
+    // pictures it has comes from the bare math.random, so from what the last seeded draw and the cards built since
+    // left behind. The whole shop is built in one event (game.lua:3089), so no animation gets in between.
+    if (!st->first_shop_buffoon && !st->banned[BC_P_BUFFOON_NORMAL_1])
+    {
+        st->first_shop_buffoon = true;
+        if (st->voucher != BC_NONE) card_built(true);   // the shop's voucher is built just before
+        return lj_random_range(1, 2) == 1 ? BC_P_BUFFOON_NORMAL_1 : BC_P_BUFFOON_NORMAL_2;
+    }
     const BalaPool *pool = &bala_pools[BPOOL_BOOSTER];
     double cume = 0, it = 0;
     for (int i = 0; i < pool->count; i++)
@@ -230,6 +248,7 @@ int bala_get_new_boss(BalaState *st)
     {
         const BalaBossProto *b = &bala_bosses[i];
         if (b->showdown ? !showdown : (showdown || b->min_ante > ante)) continue;
+        if (st->banned_bosses[i]) continue;
         if (st->bosses_used[i] < min_use) min_use = st->bosses_used[i];
         eligible[n++] = i;
     }
@@ -276,10 +295,27 @@ static BalaCard new_card(BalaState *st, int center, int front)
     BalaCard card = { .center = center, .front = front, .to_do_hand = -1, .sort_id = ++st->next_sort_id };
     st->used[center] = 1;
     if (center == BC_J_TODO_LIST) card.to_do_hand = bala_roll_visible_hand(st, "to_do");
+    int set = bala_centers[center].set;
+    card_built(set == BSET_TAROT || set == BSET_PLANET || set == BSET_SPECTRAL);
     return card;
 }
 
-BalaCard bala_create_card(BalaState *st, BalaType type, bool in_shop, bool legendary, double rarity,
+// game.lua P_CENTERS perishable_compat == false: the jokers that keep what they gained.
+static bool perishable_compat(int center)
+{
+    switch (center)
+    {
+        case BC_J_CEREMONIAL: case BC_J_RIDE_THE_BUS: case BC_J_RUNNER: case BC_J_CONSTELLATION:
+        case BC_J_GREEN_JOKER: case BC_J_RED_CARD: case BC_J_MADNESS: case BC_J_SQUARE: case BC_J_VAMPIRE:
+        case BC_J_HOLOGRAM: case BC_J_ROCKET: case BC_J_OBELISK: case BC_J_LUCKY_CAT: case BC_J_FLASH:
+        case BC_J_TROUSERS: case BC_J_CASTLE: case BC_J_GLASS: case BC_J_WEE:
+            return false;
+        default:
+            return true;
+    }
+}
+
+BalaCard bala_create_card(BalaState *st, BalaType type, int area, bool legendary, double rarity,
                           bool soulable, int forced, const char *append)
 {
     char key[BALA_KEY_LEN];
@@ -331,9 +367,14 @@ BalaCard bala_create_card(BalaState *st, BalaType type, bool in_shop, bool legen
     BalaCard card = new_card(st, center, front);
     if (type == BTYPE_JOKER)
     {
-        bool compat = bala_centers[center].eternal_compat;
-        if (st->all_eternal) card.eternal = compat;
-        if (in_shop && st->eternals_in_shop && roll_ante(st, "stake_shop_joker_eternal") > 0.7) card.eternal = compat;
+        if (st->all_eternal) card.eternal = bala_centers[center].eternal_compat;
+        if (area != BAREA_NONE)     // common_events.lua:2137: the first poll is rolled on every stake
+        {
+            double poll = roll_ante(st, area == BAREA_PACK ? "packetper" : "etperpoll");
+            if (st->eternals_in_shop && poll > 0.7) card.eternal = bala_centers[center].eternal_compat;
+            else if (st->perishables_in_shop && poll > 0.4 && poll <= 0.7) card.perishable = !card.eternal && perishable_compat(center);
+            if (st->rentals_in_shop && roll_ante(st, area == BAREA_PACK ? "packssjr" : "ssjr") > 0.7) card.rental = 1;
+        }
         snprintf(key, sizeof(key), "edi%s%d", append, st->ante);
         card.edition = bala_poll_edition(st, key, 1, false, false);
     }
@@ -435,11 +476,11 @@ static bool create_from_tag(BalaState *st, BalaCard *card)
             for (int j = 0; j < bala_pools[BPOOL_JOKER3].count; j++)
                 rares += st->owned[bala_pools[BPOOL_JOKER3].items[j]] > 0;
             if (rares >= bala_pools[BPOOL_JOKER3].count) continue;
-            *card = bala_create_card(st, BTYPE_JOKER, true, false, 1, false, BC_NONE, "rta");
+            *card = bala_create_card(st, BTYPE_JOKER, BAREA_SHOP, false, 1, false, BC_NONE, "rta");
         }
         else
         {
-            *card = bala_create_card(st, BTYPE_JOKER, true, false, 0.9, false, BC_NONE, "uta");
+            *card = bala_create_card(st, BTYPE_JOKER, BAREA_SHOP, false, 0.9, false, BC_NONE, "uta");
         }
         return true;
     }
@@ -474,7 +515,7 @@ BalaCard bala_create_card_for_shop(BalaState *st)
     {
         if (polled > check && polled <= check + slots[i].rate)
         {
-            card = bala_create_card(st, slots[i].type, true, false, BALA_NIL, false, BC_NONE, "sho");
+            card = bala_create_card(st, slots[i].type, BAREA_SHOP, false, BALA_NIL, false, BC_NONE, "sho");
             apply_edition_tag(st, &card);
             if (card.front >= 0 && illusion && roll("illusion") > 0.8)
             {
@@ -659,7 +700,7 @@ int bala_open_pack(BalaState *st, int pack, BalaCard *out)
                 continue;
             default: break;
         }
-        out[i] = bala_create_card(st, type, false, false, BALA_NIL, true, forced, append);
+        out[i] = bala_create_card(st, type, BAREA_PACK, false, BALA_NIL, true, forced, append);
     }
     return size;
 }
@@ -705,8 +746,12 @@ static void reset_round_cards(BalaState *st)
     int n = sorted_cards(st, true, cards);
     st->idol_front = pick_card_front(st, cards, n, "idol");
     st->mail_front = pick_card_front(st, cards, n, "mail");
+    char suits[4];
+    int left = 0;
+    for (const char *s = "SHCD"; *s; s++)
+        if (*s != st->ancient_suit) suits[left++] = *s;     // common_events.lua:2304: never the same suit twice
     snprintf(key, sizeof(key), "anc%d", st->ante);
-    st->ancient_suit = "SHCD"[pick(key, 4)];
+    st->ancient_suit = suits[pick(key, left)];
     st->castle_front = pick_card_front(st, cards, n, "cas");
 }
 
@@ -725,6 +770,8 @@ void bala_init(BalaState *st, int back, int stake)
     st->playing_card_rate = BALA_PLAYING_CARD_RATE;
     st->edition_rate = BALA_EDITION_RATE;
     st->eternals_in_shop = stake >= 4;
+    st->perishables_in_shop = stake >= 7;
+    st->rentals_in_shop = stake >= 8;
     st->shop_joker_max = BALA_SHOP_JOKER_MAX;
     st->voucher = st->packs[0] = st->packs[1] = BC_NONE;
     memcpy(st->hand_visible, bala_hand_visible, sizeof(st->hand_visible));
@@ -761,7 +808,7 @@ void bala_start_run(BalaState *st, const char *seed)
     for (int i = 0; i < 2; i++)
     {
         if (b->consumables[i] == BC_NONE) continue;
-        BalaCard card = bala_create_card(st, BTYPE_TAROT, false, false, BALA_NIL, false, b->consumables[i], "deck");
+        BalaCard card = bala_create_card(st, BTYPE_TAROT, BAREA_NONE, false, BALA_NIL, false, b->consumables[i], "deck");
         bala_card_taken(st, &card);
     }
     if (b->center == BC_B_CHECKERED)

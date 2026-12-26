@@ -887,6 +887,8 @@ struct GameState
     int last_used_consumable_item_type;
     int last_used_consumable_tarot_planet_type;
     int tarots_used;
+    uint16_t planets_used;          // bit per PLANET_TYPE_* used this run (Satellite)
+    bool seeded;                    // the player typed the seed: joker wins are not recorded
 
     struct
     {

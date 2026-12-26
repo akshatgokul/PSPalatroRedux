@@ -711,7 +711,7 @@ int test_save(void)
         TEST_ASSERT_EQ_INT(g_save_state_b.wealth, 42);
 
         // Profile-only container (after run deleted)
-        uint8_t prof_only[128];
+        uint8_t prof_only[PROFILE_FILE_SIZE + 64];
         size_t prof_only_len = 0;
         TEST_ASSERT(save_pack_encode(true, prof_buf, sizeof(prof_buf), false, NULL, 0,
                                      prof_only, sizeof(prof_only), &prof_only_len));

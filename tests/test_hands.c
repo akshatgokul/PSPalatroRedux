@@ -177,12 +177,12 @@ int test_hands(void)
         TEST_ASSERT(!hands_contains_two_pair(&eval));
         TEST_ASSERT(hands_contains_pair(&eval));
     }
-    // full house: exactly one pair group + triple -> two_pair false
+    // full house: also contains a two pair (1.0.1o misc_functions.lua:479-494)
     {
         int ranks[5] = { R9, R9, R9, R3, R3 };
         int suits[5] = { HEARTS, SPADES, CLUBS, DIAMONDS, HEARTS };
         eval_enh5(ranks, suits, CARD_ENHANCEMENT_NONE, &eval);
-        TEST_ASSERT(!hands_contains_two_pair(&eval));
+        TEST_ASSERT(hands_contains_two_pair(&eval));
     }
 
     // ---------- Four Fingers ----------

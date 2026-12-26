@@ -568,8 +568,8 @@ static void refix_checksum(uint8_t *b, size_t n)
 static void test_unknown_version_kept(void)
 {
     // 6 and 7 are real old formats: their random state cannot be carried over
-    static const uint32_t versions[] = { 0, 5, 6, 7, 8, SAVE_VERSION + 1, 99, 0xFFFFFFFFu };
-    TEST_ASSERT(save_version_readable(SAVE_VERSION) && !save_version_readable(8) && !save_version_readable(SAVE_VERSION + 1));
+    static const uint32_t versions[] = { 0, 5, 6, 7, 8, 9, SAVE_VERSION + 1, 99, 0xFFFFFFFFu };
+    TEST_ASSERT(save_version_readable(SAVE_VERSION) && !save_version_readable(9) && !save_version_readable(SAVE_VERSION + 1));
     for (size_t k = 0; k < sizeof(versions) / sizeof(versions[0]); k++)
     {
         TEST_CASE();

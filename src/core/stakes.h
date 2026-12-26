@@ -1,6 +1,6 @@
 #pragma once
 
-// core/stakes.h — all 8 Balatro Stakes (cumulative, v1.0.0n) and
+// core/stakes.h — all 8 Balatro Stakes (cumulative, v1.0.1o) and
 // Eternal Joker stickers.
 // Pure portable C99; no platform headers.
 
@@ -42,7 +42,7 @@ int stake_small_blind_reward(int stake);
 bool stake_has_booster_ante_scaling(int stake);
 int stake_booster_buy_price(int base_price, int discount_percent, int stake, int ante);
 
-// Apply run-start stake modifiers (ante scaling, Blue Stake -1 discard, Gold Stake -1 hand size).
+// Apply run-start stake modifiers (ante scaling, Blue Stake -1 discard).
 void stake_apply_to_run(struct GameState *state);
 
 // Sticker compatibility (vanilla v1.0.1o).
@@ -51,10 +51,6 @@ bool stake_joker_perishable_compat(int joker_type);
 
 // Clear sticker flags (for non-shop jokers such as Judgement/Wraith/Soul/Riff-Raff).
 void stake_clear_joker_stickers(struct Joker *joker);
-
-// Roll the 1.0.1f stickers (Orange Stake+: 30% Perishable, Gold Stake: 30% Rental) of a shop or Buffoon Pack joker.
-// `eternal` is an input: core/seedrun already drew it (30% in the shop from Black Stake on, never in packs, as in 1.0.0n).
-void stake_roll_joker_stickers(const struct GameState *state, struct Joker *joker, bool from_shop);
 
 // Sticker rule queries.
 bool stake_joker_can_sell(const struct Joker *joker);
@@ -65,11 +61,9 @@ bool stake_joker_is_perished(const struct Joker *joker);
 int stake_joker_buy_price(const struct Joker *joker, int discount_percent);
 int stake_joker_sell_price(const struct Joker *joker, int discount_percent);
 
-// End-of-round sticker processing (call once when a round is won):
-//   - Rental Jokers deduct $3 each from state->wealth
-//   - Perishable Jokers decrement perish_tally; at 0 they become debuffed
-// Returns total dollars deducted by Rental Jokers.
-int stake_end_of_round_jokers(struct GameState *state);
+// One joker's stickers at the end of a round, after its own effect (state_events.lua:108-109, card.lua:2271,2278):
+// Rental takes $3, then Perishable counts down and debuffs the joker for good at 0. Returns the rent paid.
+int stake_end_of_round_joker(struct GameState *state, int index);
 
 // Endless mode (vanilla get_blind_amount). Ante 0 and below = 100; antes 1-8
 // use the per-stake table; ante 9+ uses a*(1.6+(0.75*c)^d)^c with c = ante-8,

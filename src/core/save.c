@@ -244,6 +244,7 @@ static void write_draws(SaveCursor *c, const struct GameState *state)
     cur_w8(c, (uint8_t)s->mail_front);
     cur_w8(c, (uint8_t)s->castle_front);
     cur_w8(c, (uint8_t)s->ancient_suit);
+    cur_w8(c, s->first_shop_buffoon ? 1 : 0);
     for (int i = 0; i < SEEDRUN_ORBITAL_SLOTS; i++)
     {
         cur_w16(c, (uint16_t)s->orbital[i].ante);
@@ -314,6 +315,8 @@ static bool read_draws(SaveCursor *c)
     }
     if (!cur_r8(c, &small) || (small != 0 && strchr("SHCD", small) == NULL)) return false;
     s->ancient_suit = (char)small;
+    if (!cur_r8(c, &small) || small > 1) return false;
+    s->first_shop_buffoon = small != 0;
     for (int i = 0; i < SEEDRUN_ORBITAL_SLOTS; i++)
     {
         if (!cur_r16(c, &v16)) return false;
@@ -400,6 +403,8 @@ static void write_core(SaveCursor *c, const struct GameState *state)
     cur_w32(c, (uint32_t)state->last_used_consumable_item_type);
     cur_w32(c, (uint32_t)state->last_used_consumable_tarot_planet_type);
     cur_w32(c, (uint32_t)state->tarots_used);
+    cur_w16(c, state->planets_used);
+    cur_w8(c, state->seeded ? 1 : 0);
 
     cur_w32(c, (uint32_t)state->stats.cards_played);
     cur_w32(c, (uint32_t)state->stats.cards_discarded);
@@ -1018,6 +1023,9 @@ static bool deserialize_checked(struct GameState *state, const uint8_t *buffer, 
     READ_U32(state->last_used_consumable_item_type);
     READ_U32(state->last_used_consumable_tarot_planet_type);
     READ_U32(state->tarots_used);
+    uint8_t seeded;
+    if (!cur_r16(c, &state->planets_used) || !cur_r8(c, &seeded) || seeded > 1) return false;
+    state->seeded = seeded != 0;
 
     READ_U32(state->stats.cards_played);
     READ_U32(state->stats.cards_discarded);

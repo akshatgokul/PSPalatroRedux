@@ -130,7 +130,7 @@ typedef struct
     int id, len;                    // len: length of the name part
     const char *name;
     int rank, suit, enhancement, edition, seal;
-    bool eternal, debuff, flipped, forced;
+    bool eternal, perishable, rental, debuff, flipped, forced;
     bool matched;
 } Item;
 
@@ -154,6 +154,8 @@ static Item parse_item(const char *s)
         else if ((k = FIND(g_ed, t, len)) >= 0) it.edition = k;
         else if ((k = FIND(g_seal, t, len)) >= 0) it.seal = k;
         else if (strncmp(t, "eternal", len) == 0) it.eternal = true;
+        else if (strncmp(t, "perishable", len) == 0) it.perishable = true;
+        else if (strncmp(t, "rental", len) == 0) it.rental = true;
         else if (strncmp(t, "debuff", len) == 0) it.debuff = true;
         else if (strncmp(t, "flipped", len) == 0) it.flipped = true;
         else if (strncmp(t, "forced", len) == 0) it.forced = true;
@@ -342,6 +344,8 @@ static void load_state(const Json *root, const Json *before)
         j.type = (uint8_t)(center_of(it.name, it.len) - BC_J_JOKER);
         j.edition = (uint8_t)it.edition;
         j.eternal = it.eternal;
+        j.perishable = it.perishable;
+        j.rental = it.rental;
         j.sort_id = it.id;
         g_joker_ids[s->jokers.joker_count] = it.id;
         game_add_joker(&j);
@@ -350,6 +354,7 @@ static void load_state(const Json *root, const Json *before)
         added->face_down = it.flipped;
         char id[16];
         snprintf(id, sizeof(id), "%d", it.id);
+        if (it.perishable) added->perish_tally = num(get(states, id), "perish_tally");
         const char *to_do = str(get(states, id), "to_do");
         if (to_do[0]) added->param1 = FIND(g_hand, to_do, (int)strlen(to_do));
         if (get(get(states, id), "invis_rounds")) added->param1 = INVISIBLE_JOKER_ROUNDS;
@@ -679,11 +684,13 @@ static void compare_outcome(const Json *root)
         char got[96] = "nothing";
         const struct Joker *p = &s->jokers.jokers[i];
         if (i < s->jokers.joker_count)
-            snprintf(got, sizeof(got), "%s%s%s%s%s%s", bala_centers[BC_J_JOKER + p->type].key, p->edition ? "+" : "", p->edition ? g_ed[p->edition] : "",
-                     p->eternal ? "+eternal" : "", p->debuffed ? "+debuff" : "", p->face_down ? "+flipped" : "");
+            snprintf(got, sizeof(got), "%s%s%s%s%s%s%s%s", bala_centers[BC_J_JOKER + p->type].key, p->edition ? "+" : "", p->edition ? g_ed[p->edition] : "",
+                     p->eternal ? "+eternal" : "", p->perishable ? "+perishable" : "", p->rental ? "+rental" : "", p->debuffed ? "+debuff" : "", p->face_down ? "+flipped" : "");
         if (!j || strcmp(strchr(j->str, ':') + 1, got) != 0) { fail("joker %d: port %s, game %s", i + 1, got, j ? j->str : "nothing"); return; }
         char id[16];
         snprintf(id, sizeof(id), "%d", atoi(j->str));
+        const Json *tally = get(get(states, id), "perish_tally");
+        if (tally && (int)tally->num != p->perish_tally) fail("perish tally: port %d, game %d", p->perish_tally, (int)tally->num);
         const char *to_do = str(get(states, id), "to_do");
         if (to_do[0] && strcmp(to_do, g_hand[p->param1]) != 0) fail("To Do List: port %s, game %s", g_hand[p->param1], to_do);
     }
@@ -710,10 +717,8 @@ static void compare_outcome(const Json *root)
     if (strcmp(g_suit[ancient.param1], after_field(root, "ancient")->str) != 0) fail("Ancient: port %s, game %s", g_suit[ancient.param1], after_field(root, "ancient")->str);
     if (strcmp(g_suit[castle.param2], after_field(root, "castle")->str) != 0) fail("Castle: port %s, game %s", g_suit[castle.param2], after_field(root, "castle")->str);
 
-    // money and chips, only where a roll decides them (other numbers may be 1.0.1f balance)
-    if (strncmp(site, "lucky", 5) == 0 || strcmp(site, "business") == 0 || strcmp(site, "parking") == 0 || strcmp(site, "combo") == 0)
-        if (s->wealth != (int)after_field(root, "dollars")->num) fail("money: port %d, game %d", s->wealth, (int)after_field(root, "dollars")->num);
-    if (strcmp(type, "play") == 0 && (strncmp(site, "lucky", 5) == 0 || strcmp(site, "misprint") == 0 || strcmp(site, "bloodstone") == 0 || strcmp(site, "space") == 0))
+    if (s->wealth != (int)after_field(root, "dollars")->num) fail("money: port %d, game %d", s->wealth, (int)after_field(root, "dollars")->num);
+    if (strcmp(type, "play") == 0)
     {
         double want = after_field(root, "chips")->num, got = s->score + 1e12;
         if (fabs(got - want) > 1.0) fail("chips: port %g, game %g", got, want);

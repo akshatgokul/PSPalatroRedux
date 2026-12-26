@@ -25,6 +25,8 @@ const char *pr_get_seed(void);
 // pseudoseed(key): advance the per-key state and return the mixed seed.
 // The key "seed" is special in the game: it returns math.random() and has no state.
 double pseudoseed(const char *key);
+// pseudoseed(key, predict_seed): the first value `key` has in a run with that seed. No state is read or changed.
+double pseudoseed_predict(const char *key, const char *seed);
 
 // pseudorandom(key): float in [0,1)  /  pseudorandom_int(key, lo, hi).
 double pseudorandom(const char *key);

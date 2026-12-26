@@ -4,9 +4,9 @@
 //
 // Layout: magic(8) + version(u32) + payload + fnv1a checksum(u32 over payload).
 // Decks are stored as indexes into all_cards so loads are pointer-safe.
-// v9 = seed and draw state (the per-key RNG table of core/ljrng and g_seedrun), the run, then an extension block
+// v10 = seed and draw state (the per-key RNG table of core/ljrng and g_seedrun), the run, then an extension block
 // (queued tag packs and, for a "live" snapshot, the in-round / shop state). Runs of v6 and v7 used another
-// random generator and v8 lacks the sort ids of jokers and consumables: like any other version
+// random generator, v8 lacks the sort ids of jokers and consumables and v9 follows the rules of 1.0.0n: like any other version
 // they are refused with SAVE_RESULT_UNKNOWN_VERSION so the caller can keep the file.
 
 #include <stdint.h>
@@ -16,8 +16,8 @@
 #include "state.h"
 #include "rng.h"
 
-#define SAVE_VERSION 9
-#define SAVE_VERSION_MIN 9
+#define SAVE_VERSION 10
+#define SAVE_VERSION_MIN 10
 
 bool save_version_readable(uint32_t version);
 

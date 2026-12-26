@@ -102,7 +102,14 @@ for _, path in ipairs(arg) do
     for _, f in ipairs(e.effects) do if f.kind == 'create_card' and f.type == 'Joker' then jokers[#jokers+1] = f.card end end
     local rate = e.before and e.before.rates.edition or 1
     for _, r in ipairs(e.rng) do
-      if r.k:find('^edi') then
+      if r.k:find('^etperpoll') or r.k:find('^packetper') then -- the joker itself may not allow the sticker, so only the stickers seen are checked
+        local card = assert(jokers[n_joker + 1], where)
+        fact(not has(card, 'eternal') or e.stake >= 4 and r.r > .7, 'eternal')
+        fact(not has(card, 'perishable') or e.stake >= 7 and r.r > .4 and r.r <= .7, 'perishable')
+        fact(e.stake >= 8 or not has(card, 'rental'), 'rental stake')
+      elseif r.k:find('^ssjr') or r.k:find('^packssjr') then
+        fact((has(jokers[n_joker + 1], 'rental') ~= nil) == (r.r > .7), 'rental')
+      elseif r.k:find('^edi') then
         n_joker = n_joker + 1
         local want, card = edition(r.r, rate), assert(jokers[n_joker], where)
         for _, w in ipairs{'negative', 'polychrome', 'holo', 'foil'} do fact((has(card, w) ~= nil) == (w == want), 'joker edition') end

@@ -1,31 +1,20 @@
 -- Boots the unmodified game headless, records RNG calls, and drives the real run flow.
--- Every value comes from balatro_src; this file only presses the buttons and reads the result.
+-- Every value comes from the game's Lua in $BALATRO_SRC; this file only presses the buttons and reads the result.
 local dir = ...
 local json = dofile(dir..'json.lua')
 -- the default trace cache overflows on the UI code and recompiles forever (3x slower, same results)
 jit.opt.start('maxtrace=8000', 'maxmcode=16384')
 
-local function find_src()
-  local env = os.getenv('BALATRO_SRC')
-  local candidates = {env}
-  if not env then
-    local up = dir
-    for _ = 1, 8 do up = up..'../'; candidates[#candidates+1] = up..'balatro_src' end
-  end
-  for _, c in ipairs(candidates) do
-    local h = io.open(c..'/game.lua', 'rb')
-    if h then h:close(); return c end
-  end
-  error('balatro_src not found: set BALATRO_SRC to the folder holding game.lua')
-end
-
-local src = find_src()
+-- no default folder: an old extraction next to the repo must not be picked up by accident
+local src = assert(os.getenv('BALATRO_SRC'), 'set BALATRO_SRC to the folder holding the 1.0.1o game.lua'):gsub('\\', '/'):gsub('/+$', '')
 package.path = src..'/?.lua'
 assert(loadfile(dir..'love_stub.lua'))(src)
 print = function() end -- the game logs to stdout, which carries our JSON
 
 dofile(src..'/conf.lua')
 dofile(src..'/main.lua')
+assert(VERSION == '1.0.1o-FULL', 'golden files are for 1.0.1o-FULL, '..src..' is '..tostring(VERSION))
+nuGC = function() end -- spends a time budget on garbage collection; with the stub's fixed clock that is 1000 steps a frame
 math.randomseed(1) -- main.lua seeds from os.time(); only cosmetic unseeded rolls read it
 G:start_up()
 G.F_NO_SAVING = true -- the game's own flag: no run snapshots
@@ -95,7 +84,8 @@ M.real = {pseudoseed = real.seed, pseudorandom = real.random, pseudorandom_eleme
 
 local function trace(op, t) if raw then t.op = op; raw[#raw+1] = t end end
 
-function pseudoseed(key)
+function pseudoseed(key, predict_seed)
+  if predict_seed then last = nil; return real.seed(key, predict_seed) end -- looks into another seed, moves no key
   local s = real.seed(key)
   last = {k = key, s = s, at = M.sites and call_site() or nil}
   log[#log+1] = last
@@ -171,7 +161,7 @@ function M.card(c)
   if front_key[c.config.card] then r.front = front_key[c.config.card] end
   if c.edition then r.edition = c.edition.type end
   if c.seal then r.seal = c.seal end
-  if c.ability.eternal then r.eternal = true end
+  for _, k in ipairs{'eternal', 'perishable', 'rental'} do if c.ability[k] then r[k] = true end end
   return r
 end
 
