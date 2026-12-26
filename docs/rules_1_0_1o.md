@@ -91,6 +91,17 @@ match. The port matches the seed alphabet, the step between tries and the choice
 Wins count per joker only on runs with a random seed and no challenge (state_events.lua:2, misc_functions.lua:1047). They are stored in
 profile file version 2. Version 1 files still load, with no wins recorded.
 
+## Options
+
+| Option | Default | What it does | Lua |
+|---|---|---|---|
+| Display Stake Stickers during Run (`run_stake_stickers`) | off | draws the highest stake won with a joker over its card, face up only | globals.lua:159, card.lua:4497, game.lua:179 |
+| Reduced Motion (`reduced_motion`) | off | no idle sway, no `juice_up` (the port's shake and pop), a still background and title | cardarea.lua:439-540, moveable.lua:251, game.lua:2465, blind.lua:215, common_events.lua:1139 |
+
+The stickers are cells of `stickers.png`, which is loaded at boot for Eternal, so they need no extra texture slot or memory.
+The fixed tilt of a fanned hand stays with Reduced Motion on, as in the game. Its other uses (cursor tilt, text wobble, screen
+shake) are effects the port does not have.
+
 ## Saves
 
 Run saves are version 10: the first-pack flag, the Planets used and whether the seed was typed. Older run saves are refused, not deleted.

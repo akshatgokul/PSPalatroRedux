@@ -41,6 +41,7 @@ int test_challenge_rules(void);
 int test_rates(void);
 int test_rules_101o(void);
 int test_seedparity(void);
+int test_options(void);
 
 static const struct
 {
@@ -78,6 +79,7 @@ static const struct
     { "rates", test_rates },
     { "rules_101o", test_rules_101o },
     { "seedparity", test_seedparity },
+    { "options", test_options },
 };
 
 int main(int argc, char **argv)

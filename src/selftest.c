@@ -13,6 +13,7 @@
 
 extern int g_automated_event_stack_pos;    // automated_events.c: -1 when no automated event runs
 extern int g_allocated_graphic_bytes;      // graphics.c
+void game_set_joker_position();             // game.c
 
 #define LOG_FILE        "selftest.log"
 #define DONE_FILE       "selftest_done.txt"
@@ -793,7 +794,7 @@ static void case_menu(int index)
 
     struct Settings saved = g_settings;
     int music = audio_get_music_volume(), sfx = audio_get_sfx_volume();
-    // rows: speed, music, sfx, motion, contrast, overclock, unlock all
+    // rows: speed, music, sfx, motion, contrast, overclock, unlock all, stake stickers, reduced motion
     press(INPUT_BUTTON_LEFT);
     check(g_settings.speed == MAX(saved.speed - 1, 1) || saved.speed == 1, "speed", "%d -> %d", saved.speed, g_settings.speed);
     press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_LEFT);
@@ -808,6 +809,10 @@ static void case_menu(int index)
     check(g_settings.overclock != saved.overclock, "overclock", "%d", g_settings.overclock);
     press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_CROSS);
     check(g_settings.unlock_all != saved.unlock_all, "unlock_all", "%d", g_settings.unlock_all);
+    press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_CROSS);
+    check(g_settings.run_stake_stickers != saved.run_stake_stickers, "stake_stickers", "%d", g_settings.run_stake_stickers);
+    press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_CROSS);
+    check(g_settings.reduced_motion != saved.reduced_motion, "reduced_motion", "%d", g_settings.reduced_motion);
     struct Settings changed = g_settings;
     int changed_music = audio_get_music_volume(), changed_sfx = audio_get_sfx_volume();
     press(INPUT_BUTTON_CIRCLE);                             // leave: writes settings.ini
@@ -816,7 +821,8 @@ static void case_menu(int index)
     g_settings = saved;
     game_init_load_file_values();
     check(g_settings.speed == changed.speed && g_settings.move_cards == changed.move_cards && g_settings.high_contrast == changed.high_contrast &&
-          g_settings.overclock == changed.overclock && g_settings.unlock_all == changed.unlock_all, "persist", "speed %d motion %d contrast %d oc %d unlock %d",
+          g_settings.overclock == changed.overclock && g_settings.unlock_all == changed.unlock_all &&
+          g_settings.run_stake_stickers == changed.run_stake_stickers && g_settings.reduced_motion == changed.reduced_motion, "persist", "speed %d motion %d contrast %d oc %d unlock %d",
           g_settings.speed, g_settings.move_cards, g_settings.high_contrast, g_settings.overclock, g_settings.unlock_all);
     char line[64];
     int music_saved = -1, sfx_saved = -1;
@@ -834,10 +840,11 @@ static void case_menu(int index)
     press(INPUT_BUTTON_RIGHT);
     press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_RIGHT);
     press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_RIGHT);
-    for (int row = 0; row < 4; row++) { press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_CROSS); }
+    for (int row = 0; row < 6; row++) { press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_CROSS); }
     press(INPUT_BUTTON_CIRCLE);
     check(g_settings.speed == saved.speed && g_settings.move_cards == saved.move_cards && g_settings.high_contrast == saved.high_contrast &&
           g_settings.overclock == saved.overclock && g_settings.unlock_all == saved.unlock_all &&
+          g_settings.run_stake_stickers == saved.run_stake_stickers && g_settings.reduced_motion == saved.reduced_motion &&
           audio_get_music_volume() == music && audio_get_sfx_volume() == sfx, "restore", "speed %d music %d sfx %d oc %d",
           g_settings.speed, audio_get_music_volume(), audio_get_sfx_volume(), g_settings.overclock);
     check(menu_is_active(), "back_to_pause", "menu %d", menu_is_active());
@@ -852,6 +859,40 @@ static void case_menu(int index)
     WAIT_UNTIL(idle(), IDLE_TIMEOUT);
     check(!menu_is_active() && GS.stage == GAME_STAGE_BLINDS && GS.ante == ante && GS.wealth == wealth, "continue",
           "menu %d stage %d ante %d wealth %d", menu_is_active(), GS.stage, GS.ante, GS.wealth);
+}
+
+// Stake stickers on the owned row (Black to Gold) and on a shop joker (Gold), for a screenshot. The profile is only changed in memory.
+static void case_sticker(int index)
+{
+    static const int types[] = { JOKER_TYPE_JOKER, JOKER_TYPE_GREEDY_JOKER, JOKER_TYPE_BLUEPRINT, JOKER_TYPE_BARON, JOKER_TYPE_CANIO };
+    struct Profile *profile = game_get_profile(), saved = *profile;
+    start_run(0, 0, "STICKER1");
+    level_hands(40);
+    if (!clear_blind("round")) return;
+    for (int i = 0; i < 5; i++)
+    {
+        struct Joker joker;
+        memset(&joker, 0, sizeof(joker));
+        joker.type = types[i];
+        game_add_joker(&joker);
+        profile->joker_stake_won[types[i]] = i + STAKE_BLACK + 1;
+    }
+    game_set_joker_position();
+    for (int i = 0; i < GS.shop.total_items; i++)
+    {
+        if (GS.shop.items[i].type == ITEM_TYPE_JOKER) profile->joker_stake_won[GS.shop.items[i].info.joker.type] = STAKE_GOLD + 1;
+    }
+    WAIT_UNTIL(idle(), IDLE_TIMEOUT);
+    bool stickers = g_settings.run_stake_stickers;
+    g_settings.run_stake_stickers = true;
+    g_draw_hold = 3;                                        // the debug overlay covers the joker row; SELECT is read while drawing
+    press(PSP_CTRL_SELECT);
+    milestone("stake_stickers");
+    g_draw_hold = 3;
+    press(PSP_CTRL_SELECT);
+    check(GS.jokers.joker_count == 5, "jokers", "%d", GS.jokers.joker_count);
+    g_settings.run_stake_stickers = stickers;
+    *profile = saved;
 }
 
 // Win at ante 8, take Endless, check ante 9+ targets.
@@ -962,6 +1003,7 @@ void selftest_run()
         { "save", 4, case_save },
         { "run", DECK_TYPE_COUNT * STAKE_COUNT, case_run },
         { "stress", 8, case_stress },
+        { "sticker", 1, case_sticker },
     };
 
     // RNG primitives on this CPU (software doubles): diffed against the host dump by scripts/check_psp_parity.py

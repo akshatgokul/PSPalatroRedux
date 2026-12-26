@@ -774,6 +774,12 @@ void event_func_shake(int index)
 {
     struct Event *event = &(g_events[index]);
 
+    if (g_settings.reduced_motion)      // moveable.lua:251: no juice_up; the event keeps its duration
+    {
+        event->draw->angle = 0.0f;
+        return;
+    }
+
     float shake_amount = 0.5f * sinf(10.0f * (float)event->current_time);
 
     float dampening_factor = 1.0f - ((float)event->current_time / (float)event->duration);
@@ -797,6 +803,12 @@ void event_init_pop(int index)
 void event_func_pop(int index)
 {
     struct Event *event = &(g_events[index]);
+
+    if (g_settings.reduced_motion)
+    {
+        event->draw->scale = 1.0f;
+        return;
+    }
 
     float frequency = 10.0f;
     float damping_ratio = 1.0f;

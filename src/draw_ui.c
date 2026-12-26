@@ -235,6 +235,7 @@ void draw_ui_debuff_overlay(float x, float y, float w, float h, float angle)
 
 void draw_ui_background(uint32_t c1, uint32_t c2, uint32_t c3, float contrast, int time)
 {
+    if (g_settings.reduced_motion) time = 300 * 60;     // game.lua:2465: the shader clock stands at 300 s
     int level = CLAMP((int)(contrast + 0.5f), 1, SWIRL_LEVELS) - 1;
     graphics_clear(c3);
 

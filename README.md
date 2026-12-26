@@ -1,9 +1,9 @@
 # PSPalatroRedux
 
 A fan port of **Balatro** for the **Sony PlayStation Portable**, written in C
-on the PSPSDK. It follows the balance of **Balatro Update 1.0.1f**, draws its
-random cards like **Balatro 1.0.0n** (the same seed gives the same run), and
-has been tested on real PSP hardware and in PPSSPP.
+on the PSPSDK. It follows **Balatro 1.0.1o-FULL**, rules and random draws alike
+(the same seed gives the same run), and has been tested on real PSP hardware
+and in PPSSPP.
 
 This is an unofficial, non-profit tribute. It is **not** endorsed by or
 affiliated with LocalThunk or Playstack. You must own Balatro (the Windows
@@ -31,6 +31,10 @@ If you like what you see, buy the real game:
   seals, enhancements and editions
 - All 15 decks and 8 stakes, with Eternal, Perishable and Rental stickers
 - All 20 challenges (Play > Challenges), saved and restored like any run
+- Stake stickers: a run won on a random seed marks its jokers with the stake,
+  shown on jokers during later runs when the option is on
+- Friends of Jimbo face cards (Options > Customize Deck), one collab per suit
+- Reduced Motion option: no card sway or shake, still background
 - Hand reordering: R picks up the highlighted card, Left/Right moves it,
   Cross drops it, Circle cancels
 - Run info, full and remaining deck views, pause menu and Options
@@ -47,17 +51,18 @@ Not every rule matches the original. Known gaps are listed in
 
 - Tested on a real PSP: boot, a full run, Save / Continue through the
   native Saved Data Utility, and switching between the three profiles.
-- Values follow [Update 1.0.1f](https://balatrowiki.org/w/Update_1.0.1f):
-  ante score tables, stake stickers, planet levels, and joker costs, rarities
-  and effects.
-- Host tests: 29 suites, 604 cases. In-engine self-tests in PPSSPP: 9959
-  checks, 0 failures.
-- Seed parity with Balatro 1.0.0n-FULL (same seed, same run): the LuaJIT
+- Rules and values follow the Lua source of 1.0.1o-FULL. Each change is listed
+  with its source line in [docs/rules_1_0_1o.md](docs/rules_1_0_1o.md).
+- Host tests: 32 suites, 671 cases, 0 failures. In-engine self-tests in PPSSPP:
+  9961 checks passed and 2 failed, both in one skip-tag case that passed on every
+  rerun.
+- Seed parity with Balatro 1.0.1o-FULL (same seed, same run): the LuaJIT
   random generator, pseudohash and pseudoseed, and every shop, pack, boss,
   tag, voucher and in-round roll are checked against the real game's Lua (run
   headless), and the generator on the emulated PSP CPU
-  (`scripts/check_psp_parity.ps1`). Not yet run on real PSP hardware. Saves
-  from before this change are not loaded.
+  (`scripts/check_psp_parity.ps1`). The owner has also verified it on real PSP
+  hardware.
+- Run saves from before format v10 are not loaded.
 
 ## Install
 
@@ -111,11 +116,18 @@ You need about 14 MB free for `cache/`, plus under 1 MB for the save.
 - `music_volume`, `sfx_volume` (0 to 10)
 - `high_contrast` (boolean): use the high contrast card deck; applies on the
   next launch
+- `run_stake_stickers` (boolean, default false): show on each joker the highest
+  stake you have won with it
+- `reduced_motion` (boolean, default false): stop card sway, card shake, the
+  moving background and the floating title
+- `collab_spades`, `collab_hearts`, `collab_clubs`, `collab_diamonds`: Friends
+  of Jimbo face cards for that suit, set from Options > Customize Deck
 - `unlock_all` (boolean, default true): all stakes selectable; when off, a win
   on a stake unlocks the next one
 
 The Options screen edits `speed`, `move_cards`, `overclock`, `high_contrast`,
-`unlock_all` and both volumes, and keeps every other line of the file.
+`unlock_all`, `run_stake_stickers`, `reduced_motion`, the `collab_` keys and
+both volumes, and keeps every other line of the file.
 
 ## Saves
 
@@ -135,7 +147,7 @@ background.
   existing save and the legacy import carry over to P1.
 - Contents: one versioned, checksummed `SAVE.BIN` per profile with its run
   checkpoint (used by Continue) and profile stats (runs, wins, best ante, stake
-  unlocks)
+  unlocks, highest stake won with each joker)
 - The run is checkpointed on entering Blind Select, entering the shop and at
   the start of each round. Quitting from the pause menu saves at Blind Select.
   A finished run clears the checkpoint and keeps the profile.
@@ -166,7 +178,9 @@ mingw32-make -C tests      # or the tests Makefile
 ```
 
 The tests cover poker hand evaluation, the seeded RNG and draw logic, shop pricing,
-cash-out, jokers, stakes, challenges and save serialization.
+cash-out, jokers, stakes, challenges, save serialization and the Options screen.
+The seed parity suite reads 270 recordings of the real game that are not in the
+repo (35 MB); make them with `tools/oracle/make_golden.sh` or that suite fails.
 
 ## Release checklist
 

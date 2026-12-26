@@ -1600,6 +1600,18 @@ bool game_init_load_file_values()
                 if (token_type != INI_TOKEN_VALUE) return false;
                 g_settings.high_contrast = (!strcmp(buffer, "true") || !strcmp(buffer, "1"));
             }
+            else if (!strcmp(buffer, "run_stake_stickers"))
+            {
+                token_type = ini_read_token(buffer, 128);
+                if (token_type != INI_TOKEN_VALUE) return false;
+                g_settings.run_stake_stickers = (!strcmp(buffer, "true") || !strcmp(buffer, "1"));
+            }
+            else if (!strcmp(buffer, "reduced_motion"))
+            {
+                token_type = ini_read_token(buffer, 128);
+                if (token_type != INI_TOKEN_VALUE) return false;
+                g_settings.reduced_motion = (!strcmp(buffer, "true") || !strcmp(buffer, "1"));
+            }
             else if (!strncmp(buffer, "collab_", 7))
             {
                 char key[24];

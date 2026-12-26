@@ -40,6 +40,8 @@ struct Settings
     int stake;
     bool high_contrast;     // load 8BitDeck_opt2.png (applies on next launch)
     bool unlock_all;        // all decks/stakes selectable; off = stakes unlock by winning
+    bool run_stake_stickers;    // G.SETTINGS.run_stake_stickers: stake stickers on jokers during a run
+    bool reduced_motion;        // G.SETTINGS.reduced_motion
 };
 
 extern struct Settings g_settings;

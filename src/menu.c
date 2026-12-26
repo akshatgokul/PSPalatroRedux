@@ -47,13 +47,16 @@ enum OptionRow
     OPTION_CONTRAST,
     OPTION_OVERCLOCK,
     OPTION_UNLOCK_ALL,
+    OPTION_STAKE_STICKERS,
+    OPTION_REDUCED_MOTION,
     OPTION_CUSTOMIZE_DECK,
     OPTION_BACK,
     OPTION_COUNT
 };
 
 static const char *g_option_labels[OPTION_COUNT] = {
-    "Game Speed", "Music Volume", "SFX Volume", "Card Motion", "High Contrast Cards", "Overclock", "Unlock All", "Customize Deck", "Back"
+    "Game Speed", "Music Volume", "SFX Volume", "Card Motion", "High Contrast Cards", "Overclock", "Unlock All",
+    "Display Stake Stickers during Run", "Reduced Motion", "Customize Deck", "Back"
 };
 
 #define NOTICE_FRAMES   180
@@ -167,6 +170,8 @@ static void menu_open_title()
 static char g_ini_a[SETTINGS_BUFFER];
 static char g_ini_b[SETTINGS_BUFFER];
 
+#define SETTINGS_KEYS 7
+
 // Rewrites only the keys the Options screen owns; every other line of settings.ini is kept.
 static bool menu_save_settings()
 {
@@ -178,21 +183,23 @@ static bool menu_save_settings()
         fclose(f);
     }
 
-    char values[5 + COLLAB_SUITS][COLLAB_ID_SIZE];
+    char values[SETTINGS_KEYS + COLLAB_SUITS][COLLAB_ID_SIZE];
     snprintf(values[0], sizeof(values[0]), "%d", g_settings.speed);
     snprintf(values[1], sizeof(values[1]), "%s", g_settings.move_cards ? "true" : "false");
     snprintf(values[2], sizeof(values[2]), "%s", g_settings.overclock ? "true" : "false");
     snprintf(values[3], sizeof(values[3]), "%s", g_settings.high_contrast ? "true" : "false");
     snprintf(values[4], sizeof(values[4]), "%s", g_settings.unlock_all ? "true" : "false");
-    const char *keys[5 + COLLAB_SUITS] = { "speed", "move_cards", "overclock", "high_contrast", "unlock_all" };
+    snprintf(values[5], sizeof(values[5]), "%s", g_settings.run_stake_stickers ? "true" : "false");
+    snprintf(values[6], sizeof(values[6]), "%s", g_settings.reduced_motion ? "true" : "false");
+    const char *keys[SETTINGS_KEYS + COLLAB_SUITS] = { "speed", "move_cards", "overclock", "high_contrast", "unlock_all", "run_stake_stickers", "reduced_motion" };
     for (int suit = 0; suit < COLLAB_SUITS; suit++)
     {
-        keys[5 + suit] = collab_ini_key(suit);
-        snprintf(values[5 + suit], sizeof(values[0]), "%s", collab_ini_value(&g_collab_selection, suit));
+        keys[SETTINGS_KEYS + suit] = collab_ini_key(suit);
+        snprintf(values[SETTINGS_KEYS + suit], sizeof(values[0]), "%s", collab_ini_value(&g_collab_selection, suit));
     }
 
     char *src = g_ini_a, *dst = g_ini_b;
-    for (int i = 0; i < 5 + COLLAB_SUITS; i++)
+    for (int i = 0; i < SETTINGS_KEYS + COLLAB_SUITS; i++)
     {
         length = flow_ini_set(src, length, keys[i], values[i], dst, SETTINGS_BUFFER);
         if (length == 0) return false;
@@ -454,6 +461,12 @@ static bool menu_option_adjust(int row, int delta)
         case OPTION_UNLOCK_ALL:
             g_settings.unlock_all = !g_settings.unlock_all;
             return true;
+        case OPTION_STAKE_STICKERS:
+            g_settings.run_stake_stickers = !g_settings.run_stake_stickers;
+            return true;
+        case OPTION_REDUCED_MOTION:
+            g_settings.reduced_motion = !g_settings.reduced_motion;
+            return true;
     }
     return false;
 }
@@ -693,7 +706,7 @@ static void menu_draw_profile_box()
 
 static void menu_draw_title()
 {
-    float bob = sinf(g_menu.time * 0.04f) * 3.0f;
+    float bob = g_settings.reduced_motion ? 0.0f : sinf(g_menu.time * 0.04f) * 3.0f;
     float logo_w = LOGO_WIDTH * 0.58f, logo_h = LOGO_HEIGHT * 0.58f;
     if (g_menu.logo_texture >= 0)
     {
@@ -927,6 +940,8 @@ static void menu_option_value(int row, char *out, size_t size)
         case OPTION_CONTRAST:   snprintf(out, size, "%s", g_settings.high_contrast ? "On" : "Off"); break;
         case OPTION_OVERCLOCK:  snprintf(out, size, "%s", g_settings.overclock ? "On" : "Off"); break;
         case OPTION_UNLOCK_ALL: snprintf(out, size, "%s", g_settings.unlock_all ? "On" : "Off"); break;
+        case OPTION_STAKE_STICKERS: snprintf(out, size, "%s", g_settings.run_stake_stickers ? "On" : "Off"); break;
+        case OPTION_REDUCED_MOTION: snprintf(out, size, "%s", g_settings.reduced_motion ? "On" : "Off"); break;
         default:                out[0] = '\0'; break;
     }
 }
@@ -938,25 +953,25 @@ static void menu_draw_options()
 
     for (int i = 0; i < OPTION_COUNT; i++)
     {
-        float y = 38.0f + i * 20.0f;
+        float y = 37.0f + i * 16.0f;
         bool focused = g_menu.cursor == i;
         if (i == OPTION_BACK)
         {
-            menu_draw_button(SCREEN_WIDTH / 2.0f, y + 2.0f, 120.0f, "Back", UI_RED, focused, true);
+            menu_draw_button(SCREEN_WIDTH / 2.0f, y + 1.0f, 120.0f, "Back", UI_RED, focused, true);
             continue;
         }
-        if (focused) draw_ui_rect(84.0f, y, 312.0f, 19.0f, 3.0f, UI_L_BLACK);
-        graphics_draw_text(font_small, g_option_labels[i], 94.0f, y + 4.0f, 1.0f, COLOR_WHITE);
+        if (focused) draw_ui_rect(84.0f, y, 312.0f, 16.0f, 3.0f, UI_L_BLACK);
+        graphics_draw_text(font_small, g_option_labels[i], 94.0f, y + 2.0f, 1.0f, COLOR_WHITE);
 
         char value[16];
         menu_option_value(i, value, sizeof(value));
         uint32_t value_color = i < OPTION_MOTION ? UI_MONEY : !strcmp(value, "On") ? UI_GREEN : UI_RED;
-        graphics_draw_text_center(font_small, value, 344.0f, y + 9.5f, 1.0f, value_color);
+        graphics_draw_text_center(font_small, value, 344.0f, y + 8.0f, 1.0f, value_color);
         if (focused && i < OPTION_MOTION)
         {
             float vw = graphics_get_text_width(font_small, value);
-            draw_ui_button_icon(UI_ICON_LEFT, 344.0f - vw / 2.0f - 18.0f, y + 1.5f, 16.0f);
-            draw_ui_button_icon(UI_ICON_RIGHT, 344.0f + vw / 2.0f + 2.0f, y + 1.5f, 16.0f);
+            draw_ui_button_icon(UI_ICON_LEFT, 344.0f - vw / 2.0f - 18.0f, y, 16.0f);
+            draw_ui_button_icon(UI_ICON_RIGHT, 344.0f + vw / 2.0f + 2.0f, y, 16.0f);
         }
     }
     if (g_menu.cursor == OPTION_CONTRAST) menu_draw_caption("High Contrast Cards applies the next time the game starts");

@@ -384,12 +384,18 @@ void game_draw_card_hint(struct Card *card)
     game_draw_hint(&card->draw, top, name, lines, line_count, NULL, -1, -1);
 }
 
+// Highest stake won with this joker, or -1: none, or the option is off (card.lua:4497).
+static int game_joker_stake_sticker(const struct Joker *joker)
+{
+    return g_settings.run_stake_stickers ? game_get_profile()->joker_stake_won[joker->type] - 1 : -1;
+}
+
 void game_draw_joker_hint(struct Joker *joker)
 {
     if (joker->face_down) return;
 
-    const char *lines[HINT_JOKER_TYPE_LENGTH + 4];
-    char perish_line[32];
+    const char *lines[HINT_JOKER_TYPE_LENGTH + 5];
+    char perish_line[32], stake_line[48];
     int line_count = 0;
     if (joker->debuffed)
     {
@@ -414,6 +420,12 @@ void game_draw_joker_hint(struct Joker *joker)
         lines[line_count++] = perish_line;
     }
     if (joker->rental) lines[line_count++] = "#5Rental#-: lose #4$3#- per round";
+    int stake = game_joker_stake_sticker(joker);
+    if (stake >= 0)
+    {
+        snprintf(stake_line, sizeof(stake_line), "#5%s#-: won with this Joker", stake_get_def(stake)->name);
+        lines[line_count++] = stake_line;
+    }
 
     // Compatibility only means something for a copy joker in the owned joker row.
     int compat = -1;
@@ -572,7 +584,7 @@ void game_draw_get_oscillating_position(struct DrawObject *draw, float *x, float
     *x = draw->x;
     *y = draw->y;
 
-    if (g_settings.move_cards && !g_freeze_cards)
+    if (g_settings.move_cards && !g_settings.reduced_motion && !g_freeze_cards)    // cardarea.lua:439-540
     {
         float t = (float)(g_time + draw->r) / 40.0f;
         float t2 = t / (2 * M_PI);
@@ -754,6 +766,15 @@ static void game_draw_sticker_badge(float x, float y, const char *text, uint32_t
 // 1.0.1o colours: rounds left, and the $3 rent.
 static void game_draw_joker_stickers(struct Joker *joker, float x, float y, float w, float h)
 {
+    int stake = game_joker_stake_sticker(joker);
+    if (stake >= 0)
+    {
+        // G.shared_stickers (game.lua:179): cells of stickers.png, White to Gold
+        static const struct TexCoords pos[STAKE_COUNT] = { {1, 0}, {2, 0}, {3, 0}, {0, 1}, {4, 0}, {1, 1}, {2, 1}, {3, 1} };
+        graphics_set_texture(tex_stickers, GRAPHICS_TEXTURE_FILTER_LINEAR);
+        graphics_draw_rotated_quad(x, y, w, h, 1 + pos[stake].x * (TEXTURE_CARD_WIDTH + 2), 1 + pos[stake].y * (TEXTURE_CARD_HEIGHT + 2),
+                                   TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT, COLOR_WHITE, joker->draw.angle);
+    }
     if (joker->eternal)
     {
         graphics_set_texture(tex_stickers, GRAPHICS_TEXTURE_FILTER_LINEAR);
