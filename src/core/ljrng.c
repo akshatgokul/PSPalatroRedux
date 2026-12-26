@@ -29,6 +29,15 @@ static uint64_t prng_u64(void)
 void lj_randomseed(double d)
 {
     uint32_t r = 0x11090601u;
+    // A NaN seed (pseudohash hit exactly 0, e.g. Erratic on 7LB2WVPK) must carry LuaJIT's
+    // NaN bits; strtod and soft-float produce other payloads. Test the bits: -Ofast drops isnan().
+    U64double nb;
+    nb.d = d;
+    if ((nb.u64 & 0x7fffffffffffffffULL) > 0x7ff0000000000000ULL)
+    {
+        nb.u64 = 0x7ff8000000000000ULL;
+        d = nb.d;
+    }
     for (int i = 0; i < 4; i++)
     {
         U64double u;

@@ -23,7 +23,7 @@ OBJS = src/main.o \
        src/save_utility.o \
        media/pspalatro_icon.o \
        media/pspalatro_pic.o \
-       src/core/rng.o \
+       src/core/rng.o \n       src/core/ljrng.o \n       src/core/balapool.o \n       src/core/pool_data.o \
        src/core/hands.o \
        src/core/format.o \
        src/core/shop.o \
@@ -60,6 +60,10 @@ OBJS += src/selftest.o
 endif
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
 ASFLAGS = $(CFLAGS)
+
+# Seed parity needs IEEE-exact doubles: -Ofast reorders them and changes every roll.
+PARITY_CFLAGS = -O2 -fno-fast-math -ffp-contract=off
+src/core/ljrng.o src/core/balapool.o src/core/pool_data.o: CFLAGS += $(PARITY_CFLAGS)
 
 LIBDIR =
 LIBS = -lpspgum -lpspgu -lpspdmac -lpsppower -lpspaudiolib -lpspaudio -lpsputility -lvorbisenc -lvorbisfile -lvorbis -logg -lzip -lz -lbz2 -llzma -lmbedcrypto
