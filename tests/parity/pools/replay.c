@@ -1,6 +1,7 @@
 // Replays the oracle's golden files (.jsonl, one event per line) through core/balapool.
 // Each event is checked twice: every pseudoseed call (key and value, in order), and the
-// cards, tags, bosses and vouchers it produced.
+// cards, tags, bosses and vouchers it produced. Orbital Tag and To Do List hands are compared with
+// hands.tsv: LuaJIT's pairs() order makes the golden files useless there, so hands_dll.py asks the game's DLL.
 // usage: replay TRACE_TMP FILE...   (prints one PASS/FAIL line per file; exit 1 on any FAIL)
 
 #include <math.h>
@@ -191,6 +192,51 @@ static void check_rng(const Json *ev)
 static const char *const EDITIONS[] = { "", "foil", "holo", "polychrome", "negative" };
 static const char *const SEALS[] = { "", "Gold", "Red", "Blue", "Purple" };
 
+// The rest of the current file's line in hands.tsv: one hand per hand_list roll, in golden order.
+static char g_hands_text[1 << 20];
+static const char *g_hands;
+typedef struct { char want[64][24]; int count, used; } HandQueue;   // the rolls of one event
+static HandQueue g_orbital, g_to_do;
+static int g_event_sort_id;             // cards above it were created by this event
+static long g_hand_checks;
+
+static void find_hands(const char *base)
+{
+    size_t len = strlen(base);
+    g_hands = NULL;
+    for (const char *p = g_hands_text; *p; p += strcspn(p, "\n"), p += *p == '\n')
+        if (strncmp(p, base, len) == 0 && p[len] == '\t') g_hands = p + len + 1;
+}
+
+static void queue_hands(const Json *ev)
+{
+    g_orbital.count = g_orbital.used = g_to_do.count = g_to_do.used = 0;
+    g_event_sort_id = strcmp(str(ev, "ev"), "run_start") == 0 ? 0 : g_st.next_sort_id;
+    for (const Json *r = get(ev, "rng") ? get(ev, "rng")->child : NULL; r; r = r->next)
+    {
+        if (!get(r, "hand_list")) continue;
+        HandQueue *q = strcmp(str(r, "k"), "orbital") == 0 ? &g_orbital : &g_to_do;
+        size_t len = g_hands ? strcspn(g_hands, ",\r\n") : 0;
+        if (len == 0 || len >= sizeof(q->want[0]) || q->count == 64) { fail("no hand in hands.tsv: run hands_dll.py"); return; }
+        memcpy(q->want[q->count], g_hands, len);
+        q->want[q->count++][len] = '\0';
+        g_hands += len;
+        g_hands += *g_hands == ',';
+    }
+}
+
+static void check_hand_roll(const char *what, HandQueue *q, int hand)
+{
+    if (q->used >= q->count) { fail("%s: the game did not roll a hand here", what); return; }
+    expect_str(what, q->want[q->used++], hand < 0 ? "(none)" : bala_hand_names[hand]);
+    g_hand_checks++;
+}
+
+static void check_to_do(const BalaCard *card)
+{
+    if (card->center == BC_J_TODO_LIST && card->sort_id > g_event_sort_id) check_hand_roll("To Do List hand", &g_to_do, card->to_do_hand);
+}
+
 static void check_cards(const char *what, const Json *want, const BalaCard *cards, int n)
 {
     int i = 0;
@@ -205,6 +251,7 @@ static void check_cards(const char *what, const Json *want, const BalaCard *card
         expect_str(label, str(w, "front"), c->front < 0 ? "" : bala_cards[c->front]);
         expect_str(label, str(w, "edition"), EDITIONS[c->edition]);
         expect_str(label, str(w, "seal"), SEALS[c->seal]);
+        check_to_do(c);
         if ((get(w, "eternal") != NULL) != (c->eternal != 0)) fail("%s: eternal differs", label);
         g_cards++;
     }
@@ -213,7 +260,7 @@ static void check_cards(const char *what, const Json *want, const BalaCard *card
 
 static void check_centers(const char *what, const Json *want, const int16_t *centers, int n)
 {
-    BalaCard cards[BALA_MAX_SHOP];
+    BalaCard cards[BALA_MAX_VOUCHERS];
     memset(cards, 0, sizeof(cards));
     for (int i = 0; i < n; i++)
     {
@@ -309,7 +356,7 @@ static void roll_orbital(void)
 {
     if (g_orbital_ante == g_st.ante) return;
     g_orbital_ante = g_st.ante;
-    for (int i = 0; i < 3; i++) bala_roll_visible_hand(&g_st, "orbital");
+    for (int i = 0; i < 3; i++) check_hand_roll("orbital hand", &g_orbital, bala_roll_visible_hand(&g_st, "orbital"));
 }
 
 static void run_start(const Json *ev)
@@ -401,6 +448,7 @@ static void create_commons(const char *append)
     for (int i = 0; i < 2 && g_joker_count < g_joker_limit; i++)
     {
         BalaCard card = bala_create_card(&g_st, BTYPE_JOKER, false, false, 0, false, BC_NONE, append);
+        check_to_do(&card);
         take(&card);
     }
 }
@@ -419,9 +467,7 @@ static bool spend_tag(int tag)
 static void skip_blind(void)
 {
     int tag = g_on_deck == ON_SMALL ? g_st.tag_small : g_st.tag_big;
-    int copies = 1;
-    while (tag != BTAG_DOUBLE && spend_tag(BTAG_DOUBLE)) copies++;
-    while (copies-- > 0) bala_add_tag(&g_st, tag);
+    bala_add_tag(&g_st, tag);
     while (spend_tag(BTAG_TOP_UP)) create_commons("top");
 }
 
@@ -610,6 +656,8 @@ static bool replay_file(const char *path)
     g_calls = g_cards = g_foreign = 0;
     char *const text = read_file(path);
     if (!text) { printf("FAIL %s: cannot open\n", path); return false; }
+    find_hands(strrchr(path, '/') ? strrchr(path, '/') + 1 : path);
+    volatile int last_ante = 8;
 
     for (char *volatile p = text; *p && !g_error[0];)
     {
@@ -628,20 +676,24 @@ static bool replay_file(const char *path)
         Json *ev = parse_value();
         snprintf(g_where, sizeof(g_where), "line %d %s ante %d", line, str(ev, "ev"), num(ev, "ante"));
         if (!started && strcmp(str(ev, "ev"), "run_start") != 0) fail("file does not begin with run_start");
+        if (!started && get(ev, "last_ante")) last_ante = num(ev, "last_ante");
         started = true;
         rewind(g_trace);
+        queue_hands(ev);
         if (!g_error[0]) replay_event(ev);
+        if (g_orbital.used != g_orbital.count || g_to_do.used != g_to_do.count) fail("a hand roll was not checked");
+        if (bala_overflowed(&g_st)) fail("overflow flag set");
         // An rng divergence is the root cause of a wrong result, so it is reported first.
         char result_error[sizeof(g_error)];
         strcpy(result_error, g_error);
         g_error[0] = '\0';
         check_rng(ev);
         if (!g_error[0]) strcpy(g_error, result_error);
-        finished = strcmp(str(ev, "ev"), "round_end") == 0 && num(ev, "ante") == 9;
+        finished = strcmp(str(ev, "ev"), "round_end") == 0 && num(ev, "ante") == last_ante + 1;
         p = next;
     }
     free(text);
-    if (!g_error[0] && !finished) fail("file stops before the ante 8 boss is beaten");
+    if (!g_error[0] && !finished) fail("file stops before the boss of ante %d is beaten", last_ante);
 
     const char *base = strrchr(path, '/') ? strrchr(path, '/') + 1 : path;
     if (g_error[0]) printf("FAIL %s: %s\n", base, g_error);
@@ -654,10 +706,15 @@ int main(int argc, char **argv)
 {
     int failed = 0;
     if (argc < 3) die("usage: replay TRACE_TMP FILE...");
+    FILE *hands = fopen("tests/parity/pools/hands.tsv", "rb");
+    if (!hands) die("run from the repo root: no tests/parity/pools/hands.tsv");
+    if (fread(g_hands_text, 1, sizeof(g_hands_text), hands) == sizeof(g_hands_text)) die("hands.tsv is too big");
+    fclose(hands);
     g_trace = fopen(argv[1], "w+b");
     if (!g_trace) die("cannot open the trace file");
     bala_set_trace(g_trace);
     for (int i = 2; i < argc; i++) failed += !replay_file(argv[i]);
+    printf("%ld Orbital and To Do List hands compared with the game's DLL\n", g_hand_checks);
     printf("%d of %d golden files passed\n", argc - 2 - failed, argc - 2);
     fclose(g_trace);
     remove(argv[1]);

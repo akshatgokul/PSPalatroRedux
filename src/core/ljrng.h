@@ -23,6 +23,7 @@ void   pr_set_seed(const char *seed);
 const char *pr_get_seed(void);
 
 // pseudoseed(key): advance the per-key state and return the mixed seed.
+// The key "seed" is special in the game: it returns math.random() and has no state.
 double pseudoseed(const char *key);
 
 // pseudorandom(key): float in [0,1)  /  pseudorandom_int(key, lo, hi).
@@ -38,6 +39,10 @@ int    pseudorandom_index(const char *key, int n);
 
 // pseudoshuffle on an array of ints (caller pre-sorts by sort_id).
 void   pseudoshuffle_int(int *list, int n, double seed);
+
+// True once a new key did not fit in the table. Sticky until pr_set_seed: that key's state
+// is lost, so every later draw of the run may differ from the game.
+bool   pr_overflowed(void);
 
 // Save/restore the per-key table (core/save.c).
 int    pr_key_count(void);

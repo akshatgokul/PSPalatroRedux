@@ -2,6 +2,9 @@
 #include "core/balapool.h"
 #include "core/ljrng.h"
 
+// One free item in the largest pool needs more than this once in 10^33 draws.
+#define BALA_MAX_RESAMPLES 5000
+
 static FILE *g_trace;
 
 void bala_set_trace(FILE *f) { g_trace = f; }
@@ -22,6 +25,8 @@ static double seed_for(const char *key)
     if (g_trace) fprintf(g_trace, "%s\t%.17g\n", key, v);
     return v;
 }
+
+bool bala_overflowed(const BalaState *st) { return st->overflow || pr_overflowed(); }
 
 static double roll(const char *key) { return pseudorandom_s(seed_for(key)); }
 
@@ -159,12 +164,20 @@ int bala_get_current_pool(BalaState *st, BalaType type, double rarity, bool lege
 }
 
 // Draw from the pool, resampling with "_resample2", "_resample3", ... while UNAVAILABLE.
-static int draw_from_pool(const int16_t *pool, int n, const char *pool_key)
+// The pool always has an available item, so the game's loop ends unless the RNG state is broken.
+static int draw_from_pool(BalaState *st, const int16_t *pool, int n, const char *pool_key)
 {
     char key[BALA_KEY_LEN + 24];
     int got = pool[pick(pool_key, n)];
     for (int it = 2; got == BALA_UNAVAILABLE; it++)
     {
+        if (it > BALA_MAX_RESAMPLES)
+        {
+            // Not a draw: the run is flagged as broken, and callers need a valid id to index with.
+            st->overflow = true;
+            while (*pool == BALA_UNAVAILABLE) pool++;
+            return *pool;
+        }
         snprintf(key, sizeof(key), "%s_resample%d", pool_key, it);
         got = pool[pick(key, n)];
     }
@@ -176,7 +189,7 @@ int bala_get_next_voucher_key(BalaState *st, bool from_tag)
     int16_t pool[BALA_POOL_MAX];
     char key[BALA_KEY_LEN];
     int n = bala_get_current_pool(st, BTYPE_VOUCHER, BALA_NIL, false, "", pool, key);
-    return draw_from_pool(pool, n, from_tag ? "Voucher_fromtag" : key);
+    return draw_from_pool(st, pool, n, from_tag ? "Voucher_fromtag" : key);
 }
 
 int bala_get_next_tag_key(BalaState *st, const char *append)
@@ -184,7 +197,7 @@ int bala_get_next_tag_key(BalaState *st, const char *append)
     int16_t pool[BALA_POOL_MAX];
     char key[BALA_KEY_LEN];
     int n = bala_get_current_pool(st, BTYPE_TAG, BALA_NIL, false, append, pool, key);
-    return draw_from_pool(pool, n, key);
+    return draw_from_pool(st, pool, n, key);
 }
 
 int bala_get_pack(const BalaState *st, const char *key, int kind)
@@ -306,7 +319,7 @@ BalaCard bala_create_card(BalaState *st, BalaType type, bool in_shop, bool legen
     {
         int16_t pool[BALA_POOL_MAX];
         int n = bala_get_current_pool(st, type, rarity, legendary, append, pool, key);
-        center = draw_from_pool(pool, n, key);
+        center = draw_from_pool(st, pool, n, key);
     }
 
     if (type == BTYPE_BASE || type == BTYPE_ENHANCED)
@@ -331,7 +344,11 @@ void bala_card_taken(BalaState *st, const BalaCard *card)
 {
     if (card->front >= 0)
     {
-        if (st->card_count >= BALA_MAX_CARDS) return;
+        if (st->card_count >= BALA_MAX_CARDS)
+        {
+            st->overflow = true;
+            return;
+        }
         // CardArea:emplace puts a card at the bottom of the deck, which is dealt from the end.
         memmove(&st->deck[1], &st->deck[0], st->deck_count++ * sizeof(st->deck[0]));
         st->deck[0] = st->card_count;
@@ -357,16 +374,33 @@ void bala_card_released(BalaState *st, int center)
 
 // --- Shop -----------------------------------------------------------------
 
-void bala_add_tag(BalaState *st, int tag)
+static void push_tag(BalaState *st, int tag)
 {
     if (st->tag_count == BALA_MAX_TAGS)     // drop spent tags
     {
         st->tag_count = 0;
         for (int i = 0; i < BALA_MAX_TAGS; i++)
             if (!st->tags[i].triggered) st->tags[st->tag_count++] = st->tags[i];
-        if (st->tag_count == BALA_MAX_TAGS) return;
+        if (st->tag_count == BALA_MAX_TAGS)
+        {
+            st->overflow = true;
+            return;
+        }
     }
     st->tags[st->tag_count++] = (BalaTag){ .tag = tag };
+}
+
+void bala_add_tag(BalaState *st, int tag)
+{
+    int copies = 1;
+    for (int i = 0; i < st->tag_count && tag != BTAG_DOUBLE; i++)
+    {
+        BalaTag *t = &st->tags[i];
+        if (t->triggered || t->tag != BTAG_DOUBLE) continue;
+        t->triggered = 1;
+        copies++;
+    }
+    while (copies-- > 0) push_tag(st, tag);
 }
 
 // store_joker_modify: the first edition tag turns an editionless joker into its edition.
@@ -456,6 +490,7 @@ BalaCard bala_create_card_for_shop(BalaState *st)
 
 static void fill_shop(BalaState *st)
 {
+    if (st->shop_joker_max > BALA_MAX_SHOP) st->overflow = true;
     while (st->shop_count < st->shop_joker_max && st->shop_count < BALA_MAX_SHOP)
     {
         BalaCard card = bala_create_card_for_shop(st);
@@ -511,7 +546,8 @@ BalaCard bala_take_shop_card(BalaState *st, int slot)
 int bala_add_voucher_tag(BalaState *st)
 {
     int v = bala_get_next_voucher_key(st, true);
-    if (st->shop_voucher_count < BALA_MAX_SHOP) st->shop_vouchers[st->shop_voucher_count++] = v;
+    if (st->shop_voucher_count < BALA_MAX_VOUCHERS) st->shop_vouchers[st->shop_voucher_count++] = v;
+    else st->overflow = true;
     return v;
 }
 

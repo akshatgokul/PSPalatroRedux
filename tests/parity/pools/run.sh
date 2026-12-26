@@ -19,6 +19,9 @@ done
 
 out=$(mktemp -d); out=$(cygpath -m "$out" 2>/dev/null || echo "$out")
 trap 'rm -rf "$out"' EXIT
-gcc -std=gnu99 -O2 -msse2 -mfpmath=sse -ffp-contract=off -Wall -Wextra -Werror -Isrc \
-    tests/parity/pools/replay.c src/core/balapool.c src/core/pool_data.c src/core/ljrng.c -lm -o "$out/replay"
+for test in limits replay; do
+    gcc -std=gnu99 -O2 -msse2 -mfpmath=sse -ffp-contract=off -Wall -Wextra -Werror -Isrc \
+        tests/parity/pools/$test.c src/core/balapool.c src/core/pool_data.c src/core/ljrng.c -lm -o "$out/$test"
+done
+"$out/limits"
 "$out/replay" "$out/trace.tmp" "${files[@]}"

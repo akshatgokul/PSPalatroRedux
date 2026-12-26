@@ -9,6 +9,7 @@ function pseudohash(str)
     return num
 end
 function pseudoseed(key)
+  if key == 'seed' then return math.random() end
   if not G.GAME.pseudorandom[key] then
     G.GAME.pseudorandom[key] = pseudohash(key..(G.GAME.pseudorandom.seed or ''))
   end
@@ -26,7 +27,7 @@ function pseudoshuffle(list, seed)
 end
 local function f(x) return string.format("%.17g", x) end
 local seeds = {"TUTORIAL","ABCD1234","7LB2WVPK","11111111","ZZZZZZZZ","TESTSEED","5N6DLPZW","A"}
-local keys = {"Joker1","Joker1sho1","Joker2","shuffle1","boss","cdt1","rarity1sho","edisho1","Voucher1","Tag1","stdset1","front","lucky_mult","misprint","soul_Tarot1","Planet1ar1","Tarotbuf1","lucky_money","erratic","Joker1buf1"}
+local keys = {"Joker1","Joker1sho1","Joker2","shuffle1","boss","cdt1","rarity1sho","edisho1","Voucher1","Tag1","stdset1","front","lucky_mult","misprint","soul_Tarot1","Planet1ar1","Tarotbuf1","lucky_money","erratic","Joker1buf1","seed"}
 for _, s in ipairs(seeds) do
   G.GAME.pseudorandom = {seed = s}
   G.GAME.pseudorandom.hashed_seed = pseudohash(s)

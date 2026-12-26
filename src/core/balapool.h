@@ -10,9 +10,10 @@
 #include <stdbool.h>
 #include "core/pool_data.h"
 
-#define BALA_MAX_CARDS    512   // playing cards in one run
+#define BALA_MAX_CARDS    1024  // playing cards in one run
 #define BALA_MAX_SHOP     8
-#define BALA_MAX_TAGS     32
+#define BALA_MAX_TAGS     128   // unspent tags; Anaglyph hands out one per ante
+#define BALA_MAX_VOUCHERS (BALA_MAX_TAGS + 1)   // on sale: the regular one and one per Voucher Tag
 #define BALA_MAX_PACK     5
 #define BALA_POOL_MAX     80    // largest pool is 66
 #define BALA_KEY_LEN      64
@@ -80,7 +81,7 @@ typedef struct
     BalaCard shop[BALA_MAX_SHOP];
     int      shop_count;
     int16_t  voucher;                   // current_round.voucher, or BC_NONE
-    int16_t  shop_vouchers[BALA_MAX_SHOP];
+    int16_t  shop_vouchers[BALA_MAX_VOUCHERS];
     int      shop_voucher_count;
     int16_t  packs[2];                  // current_round.used_packs; BC_NONE = not rolled yet
 
@@ -94,7 +95,13 @@ typedef struct
     // Per-round picks; fronts are bala_cards indices, or -1 when there is no valid card.
     int      idol_front, mail_front, castle_front;
     char     ancient_suit;              // 'S','H','C','D'
+
+    bool     overflow;                  // sticky, see bala_overflowed
 } BalaState;
+
+// True once a limit above was hit or the key table of core/ljrng filled up: something was lost
+// and later draws may differ from the game. Sticky for the rest of the run. Never ignore it.
+bool bala_overflowed(const BalaState *st);
 
 // Writes "key\tseed" for every pseudoseed call. NULL turns it off.
 void bala_set_trace(FILE *f);
@@ -117,6 +124,8 @@ void bala_leave_shop(BalaState *st);
 BalaCard bala_take_shop_card(BalaState *st, int slot);  // buy: ownership or deck is updated
 void bala_redeem_voucher(BalaState *st, int center);
 int  bala_add_voucher_tag(BalaState *st);               // Voucher Tag: one more voucher on sale
+// add_tag: unspent Double Tags are spent here, each adding one more copy of any other tag.
+// Tags no draw reads (Economy, Orbital, D6, ...) stay in st->tags until the caller sets `triggered`.
 void bala_add_tag(BalaState *st, int tag);
 
 // --- Packs ----------------------------------------------------------------

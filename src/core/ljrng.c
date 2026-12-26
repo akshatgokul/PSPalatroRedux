@@ -31,6 +31,8 @@ void lj_randomseed(double d)
     uint32_t r = 0x11090601u;
     // A NaN seed (pseudohash hit exactly 0, e.g. Erratic on 7LB2WVPK) must carry LuaJIT's
     // NaN bits; strtod and soft-float produce other payloads. Test the bits: -Ofast drops isnan().
+    // Not yet verified on a PSP: its soft-float could also rewrite the NaN in `d * PI + e` below, and
+    // its snprintf/strtod could round differently in pseudoseed. Run prims.c and an Erratic 7LB2WVPK there.
     U64double nb;
     nb.d = d;
     if ((nb.u64 & 0x7fffffffffffffffULL) > 0x7ff0000000000000ULL)
@@ -75,11 +77,19 @@ void lj_prng_get(uint64_t out[4])
 
 // ---- Balatro pseudorandom layer -----------------------------------------
 
-#define PR_MAX_KEYS 1024
-#define PR_KEY_LEN  64
+// Lua's key table is unbounded. An endless run that rerolls and opens every pack uses about
+// 32 new keys per ante, so this holds far more than 100 antes. PR_KEY_BYTES counts the NULs.
+#define PR_MAX_KEYS  8192
+#define PR_KEY_BYTES (PR_MAX_KEYS * 24)
+#define PR_SLOTS     (PR_MAX_KEYS * 2)          // power of two
 
-static struct { char key[PR_KEY_LEN]; double val; } g_keys[PR_MAX_KEYS];
+static double   g_vals[PR_MAX_KEYS];            // in creation order, like g_key_at
+static uint32_t g_key_at[PR_MAX_KEYS];          // offset of the key in g_key_text
+static char     g_key_text[PR_KEY_BYTES];
+static uint16_t g_slots[PR_SLOTS];              // open addressing: key index + 1, 0 = free
+static uint32_t g_text_used;
 static int g_nkeys;
+static bool g_overflowed;
 static char g_seed[32];
 static double g_hashed_seed;
 
@@ -89,49 +99,67 @@ static double lua_mod1(double a)
     return a - floor(a / 1.0) * 1.0;
 }
 
-double pseudohash(const char *str)
+// pseudohash(a..b), without a buffer that could cut a long key.
+static double pseudohash2(const char *a, const char *b)
 {
     const double PI = 3.14159265358979323846;
     double num = 1.0;
-    int n = (int)strlen(str);
+    int na = (int)strlen(a), n = na + (int)strlen(b);
     for (int i = n; i >= 1; i--)
     {
-        double a = (1.1239285023 / num) * (double)(unsigned char)str[i - 1];
-        double b = a * PI;
-        double c = PI * (double)i;
-        num = lua_mod1(b + c);
+        unsigned char ch = i > na ? b[i - na - 1] : a[i - 1];
+        double x = (1.1239285023 / num) * (double)ch;
+        double y = x * PI;
+        double z = PI * (double)i;
+        num = lua_mod1(y + z);
     }
     return num;
 }
+
+double pseudohash(const char *str) { return pseudohash2(str, ""); }
 
 void pr_set_seed(const char *seed)
 {
     strncpy(g_seed, seed, sizeof(g_seed) - 1);
     g_seed[sizeof(g_seed) - 1] = '\0';
     g_nkeys = 0;
+    g_text_used = 0;
+    g_overflowed = false;
+    memset(g_slots, 0, sizeof(g_slots));
     g_hashed_seed = pseudohash(g_seed);
 }
 
 const char *pr_get_seed(void) { return g_seed; }
 
-static int find_key(const char *key)
+bool pr_overflowed(void) { return g_overflowed; }
+
+// The slot holding key, or the free slot where it belongs. Half the slots are always free.
+static uint32_t find_slot(const char *key)
 {
-    for (int i = 0; i < g_nkeys; i++)
-        if (strcmp(g_keys[i].key, key) == 0) return i;
-    return -1;
+    uint32_t h = 2166136261u;                   // FNV-1a
+    for (const char *p = key; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+    h &= PR_SLOTS - 1;
+    while (g_slots[h] && strcmp(&g_key_text[g_key_at[g_slots[h] - 1]], key) != 0) h = (h + 1) & (PR_SLOTS - 1);
+    return h;
 }
 
 void pr_key_set(const char *key, double val)
 {
-    int i = find_key(key);
-    if (i < 0)
+    uint32_t slot = find_slot(key);
+    if (!g_slots[slot])
     {
-        if (g_nkeys >= PR_MAX_KEYS) return;
-        i = g_nkeys++;
-        strncpy(g_keys[i].key, key, PR_KEY_LEN - 1);
-        g_keys[i].key[PR_KEY_LEN - 1] = '\0';
+        size_t size = strlen(key) + 1;
+        if (g_nkeys >= PR_MAX_KEYS || size > PR_KEY_BYTES - g_text_used)
+        {
+            g_overflowed = true;
+            return;
+        }
+        memcpy(&g_key_text[g_text_used], key, size);
+        g_key_at[g_nkeys] = g_text_used;
+        g_text_used += size;
+        g_slots[slot] = ++g_nkeys;
     }
-    g_keys[i].val = val;
+    g_vals[g_slots[slot] - 1] = val;
 }
 
 int pr_key_count(void) { return g_nkeys; }
@@ -139,27 +167,22 @@ int pr_key_count(void) { return g_nkeys; }
 bool pr_key_at(int i, const char **key, double *val)
 {
     if (i < 0 || i >= g_nkeys) return false;
-    *key = g_keys[i].key;
-    *val = g_keys[i].val;
+    *key = &g_key_text[g_key_at[i]];
+    *val = g_vals[i];
     return true;
 }
 
 double pseudoseed(const char *key)
 {
-    int i = find_key(key);
-    if (i < 0)
-    {
-        char buf[PR_KEY_LEN + sizeof(g_seed)];
-        snprintf(buf, sizeof(buf), "%s%s", key, g_seed);
-        pr_key_set(key, pseudohash(buf));
-        i = find_key(key);
-        if (i < 0) return 0.0;
-    }
+    if (strcmp(key, "seed") == 0) return lj_random();
+
+    uint32_t slot = find_slot(key);
+    double v = g_slots[slot] ? g_vals[g_slots[slot] - 1] : pseudohash2(key, g_seed);
     char s[64];
-    double v = lua_mod1(2.134453429141 + g_keys[i].val * 1.72431234);
+    v = lua_mod1(2.134453429141 + v * 1.72431234);
     snprintf(s, sizeof(s), "%.13f", v);
     v = fabs(strtod(s, NULL));
-    g_keys[i].val = v;
+    pr_key_set(key, v);     // when full: flags the overflow, and this draw is still the right one
     return (v + g_hashed_seed) / 2.0;
 }
 
