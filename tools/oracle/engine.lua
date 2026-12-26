@@ -42,8 +42,46 @@ local front_key -- P_CARDS table -> 'S_A'
 
 local function fronts(cards)
   local out = {}
-  for i, c in ipairs(cards) do out[i] = front_key[c.config.card] or '?' end
+  for i, c in ipairs(cards) do out[i] = front_key[c.config.card] or c.config.center.key end
   return table.concat(out, ' ')
+end
+
+-- Off by default (the files in golden/ do not have it): adds `at` = "outer.lua:N>inner.lua:N" to each log
+-- entry. The inner site made the roll; the outer one called the shared helper it sits in.
+local HELPER = {create_card = 1, create = 1, f = 1, copy_card = 1, set_ability = 1, -- create, f: wrappers in rolls.lua
+   poll_edition = 1, get_current_pool = 1, get_next_voucher_key = 1,
+  get_next_tag_key = 1, get_new_boss = 1, get_pack = 1, shuffle = 1, stay_flipped = 1, draw_card_from = 1,
+  create_card_for_shop = 1, reset_idol_card = 1, reset_mail_rank = 1, reset_ancient_card = 1, reset_castle_card = 1}
+local function call_site()
+  local at
+  for level = 3, 12 do
+    local d = debug.getinfo(level, 'Sln')
+    if not d then break end
+    local file = d.source:match('([%w_]+%.lua)$')
+    if file ~= 'misc_functions.lua' and file ~= 'engine.lua' and file ~= 'rolls.lua' and d.what ~= 'C' then
+      at = file..':'..d.currentline..(at and '>'..at or '')
+      if not HELPER[d.name or ''] then break end
+    end
+  end
+  return at
+end
+
+-- pairs(G.GAME.hands) in the order of the shipped lua51.dll (hand_order.ps1); this LuaJIT randomises it.
+local HAND_ORDER = {'Flush House', 'Full House', 'Flush', 'Pair', 'High Card', 'Straight Flush', 'Straight',
+  'Two Pair', 'Flush Five', 'Five of a Kind', 'Three of a Kind', 'Four of a Kind'}
+local function next_hand(t, k)
+  local i = 1
+  if k then while HAND_ORDER[i] ~= k do i = i + 1 end; i = i + 1 end
+  if HAND_ORDER[i] then return HAND_ORDER[i], t[HAND_ORDER[i]] end
+end
+
+function M.roll_mode()
+  M.sites = true
+  local real_pairs = pairs
+  function pairs(t)
+    if t == G.GAME.hands then return next_hand, t, nil end
+    return real_pairs(t)
+  end
 end
 
 -- the originals from misc_functions.lua (check_ref.lua asserts their origin)
@@ -53,13 +91,13 @@ local real = {
 }
 
 M.real = {pseudoseed = real.seed, pseudorandom = real.random, pseudorandom_element = real.element,
-  pseudoshuffle = real.shuffle, pseudohash = pseudohash}
+  pseudoshuffle = real.shuffle, pseudohash = pseudohash, randomseed = real.mseed, random = real.mrandom}
 
 local function trace(op, t) if raw then t.op = op; raw[#raw+1] = t end end
 
 function pseudoseed(key)
   local s = real.seed(key)
-  last = {k = key, s = s}
+  last = {k = key, s = s, at = M.sites and call_site() or nil}
   log[#log+1] = last
   trace('pseudoseed', {key = key, ret = s})
   return s
@@ -93,10 +131,12 @@ function pseudorandom_element(t, seed)
   for _ in pairs(t) do n = n + 1 end
   if last then last.op, last.n, last.i, last.p = 'element', n, k, drawn end
   if type(v) == 'string' and last then
-    -- shortcut: hand lists are built with pairs(), whose order LuaJIT randomises per process,
-    -- so only the index is real data. Needs the shipped lua51.dll to name the hand.
-    if G.GAME.hands[v] then last.hand_list = true else last.v = v end
-  elseif type(v) == 'table' and v.base and last then last.v = front_key[v.config.card] end
+    -- hand lists are built with pairs(), whose order LuaJIT randomises per process: without
+    -- roll_mode() only the index is real data
+    if G.GAME.hands[v] and not M.sites then last.hand_list = true else last.v = v end
+  elseif type(v) == 'table' and v.base and last then last.v = front_key[v.config.card] or v.config.center.key
+  elseif type(v) == 'table' and v.set and v.key and last then last.v = v.key end
+  if M.sites and last and type(v) == 'table' and v.sort_id then last.id = M.card_id(v) end
   trace('pseudorandom_element', {n = n, index = k, value = last and last.v})
   return v, k
 end
@@ -108,6 +148,15 @@ function pseudoshuffle(list, seed)
   if last then
     last.op, last.n = 'shuffle', #list
     if list[1] and list[1].base then last.order = fronts(list) end
+    if M.sites and list[1] and list[1].sort_id then
+      -- pos[i] = rank by sort_id (the order the game sorts into before shuffling) of the card now at i
+      local sorted, rank = {}, {}
+      for i, c in ipairs(list) do sorted[i] = c end
+      table.sort(sorted, function(a, b) return a.sort_id < b.sort_id end)
+      for i, c in ipairs(sorted) do rank[c] = i end
+      last.pos = {}
+      for i, c in ipairs(list) do last.pos[i] = rank[c] end
+    end
   end
   trace('pseudoshuffle', {n = #list})
 end
@@ -215,7 +264,7 @@ local function set_profile(want)
   profile = want
 end
 
-function M.start_run(seed, deck, stake, want_profile)
+function M.start_run(seed, deck, stake, want_profile, challenge)
   local center = G.P_CENTERS[deck]
   if type(seed) ~= 'string' or seed == '' then error('seed must be a non-empty string', 0) end
   if not center or center.set ~= 'Back' then error('unknown deck '..tostring(deck), 0) end
@@ -231,7 +280,7 @@ function M.start_run(seed, deck, stake, want_profile)
   for _, q in pairs(G.E_MANAGER.queues) do for i = #q, 1, -1 do q[i] = nil end end
   M.take_log()
   G.GAME.viewed_back = Back(center) -- what the deck-select screen sets
-  G:start_run{seed = seed, stake = stake}
+  G:start_run{seed = seed, stake = stake, challenge = challenge}
   for _, e in ipairs(G.E_MANAGER.queues.base) do
     if not e.blocking and not e.blockable and e.trigger == 'immediate' then M.spin = e; break end
   end

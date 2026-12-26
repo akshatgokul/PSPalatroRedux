@@ -29,6 +29,7 @@ function json.encode(v, describe, depth)
   if depth > MAX_DEPTH then return '"$deep"' end
   local out, n = {}, v.n
   if type(n) ~= 'number' or getmetatable(v) ~= json.list then n = #v end
+  if getmetatable(v) == json.map and next(v) == nil then return '{}' end
   if n > 0 or next(v) == nil or getmetatable(v) == json.list then
     for i = 1, n do out[i] = json.encode(v[i], describe, depth + 1) end
     return '['..table.concat(out, ',')..']'
@@ -42,6 +43,7 @@ end
 
 -- An array of known length that may contain nils
 json.list = {}
+json.map = {} -- metatable for an object that stays {} when empty
 function json.pack(...) return setmetatable({n = select('#', ...), ...}, json.list) end
 
 function json.decode(s)
