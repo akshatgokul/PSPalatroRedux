@@ -183,6 +183,7 @@ static void test_reordered_jokers_save_roundtrip(void)
     g_game_state.stage = GAME_STAGE_BLINDS;
     g_game_state.sub_stage = GAME_SUBSTAGE_BLINDS_DEFAULT;
     rng_set_seed("RO17SAVE");
+    memset(&g_seedrun, 0, sizeof(g_seedrun));
 
     // Reorder [Blueprint, Egg, Baron] -> [Egg, Baron, Blueprint]
     TEST_ASSERT(game_reorder_begin(EVENT_CARD_LOCATION_JOKER, 0));

@@ -4,9 +4,10 @@
 //
 // Layout: magic(8) + version(u32) + payload + fnv1a checksum(u32 over payload).
 // Decks are stored as indexes into all_cards so loads are pointer-safe.
-// v7 = the v6 payload followed by an extension block (queued tag packs and, for a "live" snapshot, the
-// in-round / shop state). The reader accepts v6 (converted: extension defaults) and v7; any other version
-// is refused with SAVE_RESULT_UNKNOWN_VERSION so the caller can keep the file.
+// v8 = seed and draw state (the per-key RNG table of core/ljrng and g_seedrun), the run, then an extension block
+// (queued tag packs and, for a "live" snapshot, the in-round / shop state). Runs of v6 and v7 used another
+// random generator and cannot continue: like any other version they are refused with SAVE_RESULT_UNKNOWN_VERSION
+// so the caller can keep the file.
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -15,8 +16,8 @@
 #include "state.h"
 #include "rng.h"
 
-#define SAVE_VERSION 7
-#define SAVE_VERSION_MIN 6
+#define SAVE_VERSION 8
+#define SAVE_VERSION_MIN 8
 
 bool save_version_readable(uint32_t version);
 

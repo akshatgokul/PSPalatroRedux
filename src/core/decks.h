@@ -38,13 +38,6 @@ struct DeckDef
 
 extern const struct DeckDef g_deck_defs[DECK_TYPE_COUNT];
 
-// Build `state->all_cards` and `state->full_deck` for `state->selected_deck`:
-// - Abandoned: 40 cards (no J, Q, K)
-// - Checkered: 26 Spades + 26 Hearts (Clubs -> Spades, Diamonds -> Hearts)
-// - Erratic: 52 cards with randomized rank & suit from RNG_STREAM_DECK
-// - All other decks: standard 52-card deck (4 suits x 13 ranks)
-void deck_build_full_deck(struct GameState *state);
-
 // Cards in the starting deck (Erosion counts against it): 40 for Abandoned, else 52.
 int deck_starting_size(int deck_type);
 

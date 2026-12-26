@@ -5,6 +5,8 @@
 #include "../src/core/save.h"
 #include "../src/core/blinds.h"
 
+void game_shop_set_singles(void);
+
 static int idx(const char *id)
 {
     for (int i = 0; i < CHALLENGE_COUNT; i++)
@@ -205,10 +207,19 @@ static void t_all_eternal(void)
 {
     TEST_CASE();
     start("c_non_perishable_1");
-    struct Joker j;
-    memset(&j, 0, sizeof(j));
-    stake_roll_joker_stickers(&g_game_state, &j);                   // shop / pack jokers
-    TEST_ASSERT(j.eternal);
+    int jokers = 0;
+    for (int i = 0; i < 100; i++)
+    {
+        game_shop_set_singles();
+        for (int k = 0; k < g_game_state.shop.total_items; k++)
+        {
+            const struct Item *item = &g_game_state.shop.items[k];
+            if (!item->available || item->type != ITEM_TYPE_JOKER) continue;
+            jokers++;
+            TEST_ASSERT(item->info.joker.eternal || !stake_joker_eternal_compat(item->info.joker.type));
+        }
+    }
+    TEST_ASSERT(jokers > 50);
     int before = g_game_state.jokers.joker_count;
     g_game_state.joker_slots = 10;
     game_add_new_joker(JOKER_TYPE_JOKER);                           // Judgement / Riff-raff style creation
@@ -217,9 +228,9 @@ static void t_all_eternal(void)
     TEST_ASSERT(!stake_joker_can_sell(&g_game_state.jokers.jokers[before]));
 
     start("c_omelette_1");
-    memset(&j, 0, sizeof(j));
-    stake_roll_joker_stickers(&g_game_state, &j);
-    TEST_ASSERT(!j.eternal);
+    game_shop_set_singles();
+    for (int k = 0; k < g_game_state.shop.total_items; k++)
+        TEST_ASSERT(g_game_state.shop.items[k].type != ITEM_TYPE_JOKER || !g_game_state.shop.items[k].info.joker.eternal);
 }
 
 static void t_pinned_sell(void)

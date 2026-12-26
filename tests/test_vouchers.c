@@ -6,6 +6,7 @@
 #include "../src/core/rng.h"
 #include "../src/core/shop.h"
 #include "../src/core/cashout.h"
+#include "../src/core/seedrun.h"
 
 static struct GameState s_state;
 
@@ -25,6 +26,22 @@ static void reset_state(const char *seed)
     s_state.shop.reroll_cost = 5;
     s_state.stage = GAME_STAGE_SHOP;
     voucher_init_run(&s_state);
+    seedrun_start(&s_state, seed);
+}
+
+// Opens `count` packs of `type`; returns how many cards were of `want`, and the last pack's first card in *first.
+static int open_packs(int type, int count, enum ItemType want, struct Item *first)
+{
+    int hits = 0;
+    s_state.shop.opened_booster.type = type;
+    s_state.shop.opened_booster.size = BOOSTER_PACK_SIZE_NORMAL;
+    for (int i = 0; i < count; i++)
+    {
+        seedrun_open_pack(&s_state);
+        for (int k = 0; k < s_state.shop.booster_total_items; k++) hits += s_state.shop.booster_items[k].type == want;
+    }
+    if (first != NULL) *first = s_state.shop.booster_items[0];
+    return hits;
 }
 
 static void init_dummy_blinds(struct BlindType blinds[GAME_BLIND_TYPE_COUNT])
@@ -85,7 +102,7 @@ int test_vouchers(void)
         // Picking never returns a Tier-2 voucher before its Tier-1 is owned
         for (int k = 0; k < 50; k++)
         {
-            int picked = voucher_pick_next(&s_state, NULL, 0);
+            int picked = seedrun_next_voucher(&s_state, false);
             TEST_ASSERT(picked >= 0 && g_voucher_defs[picked].tier == 1);
         }
         // Redeeming Tier-1 unlocks its Tier-2 and removes Tier-1
@@ -111,7 +128,7 @@ int test_vouchers(void)
                 TEST_ASSERT(voucher_redeem(&s_state, i));
             }
         }
-        TEST_ASSERT_EQ_INT(voucher_pick_next(&s_state, NULL, 0), -1);
+        TEST_ASSERT_EQ_INT(seedrun_next_voucher(&s_state, false), -1);
     }
 
     // ---------- Shop voucher persistence across shops & rerolls, new ante roll, extra vouchers ----------
@@ -147,7 +164,10 @@ int test_vouchers(void)
         voucher_shop_enter(&s_state);
         TEST_ASSERT_EQ_INT(s_state.shop.voucher_count, 0);
 
-        // New ante rolls a fresh voucher
+        // Beating the boss rolls a fresh voucher
+        s_state.blind = 2;
+        g_seedrun.round_open = true;
+        seedrun_end_round(&s_state);
         voucher_on_new_ante(&s_state);
         TEST_ASSERT(s_state.current_ante_voucher >= 0);
         TEST_ASSERT(s_state.current_ante_voucher != ante1_v);
@@ -238,36 +258,32 @@ int test_vouchers(void)
     {
         reset_state("VOMEN");
         TEST_ASSERT_EQ_INT(s_state.consumable_slots, 2);
-        TEST_ASSERT(!voucher_omen_globe_roll(&s_state));
+        TEST_ASSERT(open_packs(BOOSTER_PACK_TYPE_ARCANA, 100, ITEM_TYPE_SPECTRAL, NULL) < 10);  // The Soul only
         voucher_redeem(&s_state, VOUCHER_CRYSTAL_BALL);
         TEST_ASSERT_EQ_INT(s_state.consumable_slots, 3);
 
         voucher_redeem(&s_state, VOUCHER_OMEN_GLOBE);
-        int hits = 0;
-        for (int i = 0; i < 2000; i++)
-        {
-            if (voucher_omen_globe_roll(&s_state)) hits++;
-        }
-        // ~20% of 2000 = 400
-        TEST_ASSERT(hits > 300 && hits < 500);
+        int hits = open_packs(BOOSTER_PACK_TYPE_ARCANA, 700, ITEM_TYPE_SPECTRAL, NULL);
+        // ~20% of 2100 = 420
+        TEST_ASSERT(hits > 320 && hits < 520);
     }
 
     // ---------- Telescope / Observatory ----------
     {
         reset_state("VTELE");
-        TEST_ASSERT_EQ_INT(voucher_telescope_planet(&s_state), -1);
+        struct Item first;
         voucher_redeem(&s_state, VOUCHER_TELESCOPE);
-        // No hands played yet -> -1
-        TEST_ASSERT_EQ_INT(voucher_telescope_planet(&s_state), -1);
 
         // Tie between Pair (3) and Flush (3) -> higher hand Flush (Jupiter) wins
         s_state.stats.poker_hands_played[GAME_POKER_HAND_PAIR] = 3;
         s_state.stats.poker_hands_played[GAME_POKER_HAND_FLUSH] = 3;
-        TEST_ASSERT_EQ_INT(voucher_telescope_planet(&s_state), PLANET_TYPE_JUPITER);
+        open_packs(BOOSTER_PACK_TYPE_CELESTIAL, 1, ITEM_TYPE_PLANET, &first);
+        TEST_ASSERT_EQ_INT(first.info.planet.type, PLANET_TYPE_JUPITER);
 
         // Pair strictly more played (5) -> Mercury wins
         s_state.stats.poker_hands_played[GAME_POKER_HAND_PAIR] = 5;
-        TEST_ASSERT_EQ_INT(voucher_telescope_planet(&s_state), PLANET_TYPE_MERCURY);
+        open_packs(BOOSTER_PACK_TYPE_CELESTIAL, 1, ITEM_TYPE_PLANET, &first);
+        TEST_ASSERT_EQ_INT(first.info.planet.type, PLANET_TYPE_MERCURY);
 
         // Observatory: held Mercury matches Pair, does not match Flush
         s_state.consumables.item_count = 2;
@@ -370,21 +386,22 @@ int test_vouchers(void)
         }
         TEST_ASSERT(cards_seen > 20);
 
-        // Illusion rolls enhancements, editions, and seals
+        // Illusion rolls enhancements and editions. No seals: the 1.0.0n code never sets the one it rolls.
         voucher_redeem(&s_state, VOUCHER_ILLUSION);
-        int enh = 0, ed = 0, seal = 0;
-        for (int i = 0; i < 500; i++)
+        int cards = 0, enh = 0, ed = 0;
+        for (int i = 0; i < 4000; i++)
         {
-            struct Card c;
-            memset(&c, 0, sizeof(c));
-            voucher_illusion_roll_card(&s_state, &c);
-            if (c.enhancement != CARD_ENHANCEMENT_NONE) enh++;
-            if (c.edition != CARD_EDITION_BASE) ed++;
-            if (c.seal != CARD_SEAL_NONE) seal++;
+            seedrun_shop_item(&s_state, 0);
+            const struct Item *item = &s_state.shop.items[0];
+            if (item->type != ITEM_TYPE_CARD) continue;
+            cards++;
+            if (item->info.card.enhancement != CARD_ENHANCEMENT_NONE) enh++;
+            if (item->info.card.edition != CARD_EDITION_BASE) ed++;
+            TEST_ASSERT_EQ_INT(item->info.card.seal, CARD_SEAL_NONE);
         }
-        TEST_ASSERT(enh > 120 && enh < 280);
-        TEST_ASSERT(ed > 50 && ed < 160);
-        TEST_ASSERT(seal > 50 && seal < 160);
+        TEST_ASSERT(cards > 350);
+        TEST_ASSERT_EQ_DBL((double)enh / cards, 0.4, 0.08);
+        TEST_ASSERT_EQ_DBL((double)ed / cards, 0.2, 0.08);
 
         // Shop playing card pricing
         struct Card foil_card;

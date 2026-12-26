@@ -2,6 +2,7 @@
 #include "shop.h"
 #include "decks.h"
 #include "rng.h"
+#include "ljrng.h"
 
 #include <math.h>
 #include <float.h>
@@ -139,30 +140,29 @@ void stake_clear_joker_stickers(struct Joker *joker)
     joker->rental = false;
 }
 
-void stake_roll_joker_stickers(const struct GameState *state, struct Joker *joker)
+void stake_roll_joker_stickers(const struct GameState *state, struct Joker *joker, bool from_shop)
 {
-    stake_clear_joker_stickers(joker);
+    char key[32];
+    bool can_be_eternal = from_shop && state->selected_stake >= STAKE_BLACK && stake_joker_eternal_compat(joker->type);
+    joker->perishable = joker->rental = false;
+    joker->perish_tally = 0;
 
-    if (state->selected_stake >= STAKE_BLACK)
+    // 1.0.1f rules on their own keys: the real 1.0.0n run has neither sticker, so no other draw moves.
+    // Perishable excludes Eternal: 3/7 of the 70% that is not Eternal keeps it at 30%.
+    if (state->selected_stake >= STAKE_ORANGE)
     {
-        // 1.0.1f: one poll. >0.7 Eternal (Black+). (0.4, 0.7] Perishable (Orange+),
-        // mutually exclusive with Eternal. Rental (Gold+) is a separate 30% roll.
-        double ep = rng_double(RNG_STREAM_STAKE, 0.0, 1.0);
-        if (ep > 0.7 && stake_joker_eternal_compat(joker->type))
-        {
-            joker->eternal = true;
-        }
-        else if (state->selected_stake >= STAKE_ORANGE && ep > 0.4 && ep <= 0.7 &&
-                 stake_joker_perishable_compat(joker->type))
+        snprintf(key, sizeof(key), "etperpoll%d", state->ante);
+        double poll = pseudorandom(key);
+        if (!joker->eternal && poll > (can_be_eternal ? 4.0 / 7.0 : 0.7) && stake_joker_perishable_compat(joker->type))
         {
             joker->perishable = true;
             joker->perish_tally = 5;
         }
-        if (state->selected_stake >= STAKE_GOLD)
-        {
-            double rp = rng_double(RNG_STREAM_STAKE, 0.0, 1.0);
-            if (rp > 0.7) joker->rental = true;
-        }
+    }
+    if (state->selected_stake >= STAKE_GOLD)
+    {
+        snprintf(key, sizeof(key), "ssjr%d", state->ante);
+        joker->rental = pseudorandom(key) > 0.7;
     }
 }
 

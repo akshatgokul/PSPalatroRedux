@@ -31,7 +31,7 @@ bool spectral_can_use(const struct GameState *gs, int type, bool hand_active);
 void spectral_use(struct GameState *gs, int type, struct SpectralResult *res);
 
 // poll_edition(key, nil, no_neg=true, guaranteed=true): Foil 50% / Holo 35% / Poly 15%
-int spectral_poll_guaranteed_edition(int stream);
+int spectral_poll_guaranteed_edition(const char *key);
 
 // The 0.3% "soulable" roll for pack cards (create_card): returns
 // SPECTRAL_TYPE_SOUL / SPECTRAL_TYPE_BLACK_HOLE or -1. Black Hole is rolled

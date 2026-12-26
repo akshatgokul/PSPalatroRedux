@@ -2,6 +2,10 @@
 
 #include "tests.h"
 #include "../src/core/rng.h"
+#include "../src/core/ljrng.h"
+
+// 30 bits of a stream's next draw
+static int next(int stream) { return rng_range(stream, 0, (1 << 30) - 1); }
 
 int test_rng(void)
 {
@@ -11,28 +15,28 @@ int test_rng(void)
     {
         rng_set_seed("GLMTEST");
 
-        uint64_t first[32];
+        int first[32];
         for (int i = 0; i < 32; i++)
         {
-            first[i] = rng_next(i % RNG_STREAM_COUNT);
+            first[i] = next(i % RNG_STREAM_COUNT);
         }
 
         rng_set_seed("GLMTEST");
         for (int i = 0; i < 32; i++)
         {
-            TEST_ASSERT_EQ_INT((int)rng_next(i % RNG_STREAM_COUNT), (int)first[i]);
+            TEST_ASSERT_EQ_INT(next(i % RNG_STREAM_COUNT), (int)first[i]);
         }
     }
 
     // ---------- different seeds diverge ----------
     {
         rng_set_seed("AAAAAAA1");
-        uint64_t a = rng_next(RNG_STREAM_OTHER);
-        uint64_t b = rng_next(RNG_STREAM_OTHER);
+        int a = next(RNG_STREAM_OTHER);
+        int b = next(RNG_STREAM_OTHER);
         rng_set_seed("AAAAAAA2");
-        uint64_t c = rng_next(RNG_STREAM_OTHER);
+        int c = next(RNG_STREAM_OTHER);
         TEST_ASSERT(a != c);
-        TEST_ASSERT(b != rng_next(RNG_STREAM_OTHER) || a != b);
+        TEST_ASSERT(b != next(RNG_STREAM_OTHER) || a != b);
     }
 
     // ---------- stream separation ----------
@@ -42,15 +46,15 @@ int test_rng(void)
         // consume the joker stream heavily
         for (int i = 0; i < 100; i++)
         {
-            (void)rng_next(RNG_STREAM_JOKER);
+            (void)next(RNG_STREAM_JOKER);
             (void)rng_range(RNG_STREAM_JOKER, 0, 999);
         }
 
-        uint64_t event_a = rng_next(RNG_STREAM_EVENT);
+        int event_a = next(RNG_STREAM_EVENT);
 
         // reset and consume nothing from joker
         rng_set_seed("STREAMS");
-        uint64_t event_b = rng_next(RNG_STREAM_EVENT);
+        int event_b = next(RNG_STREAM_EVENT);
 
         TEST_ASSERT_EQ_INT((int)event_a, (int)event_b);
     }
@@ -89,17 +93,25 @@ int test_rng(void)
     // ---------- state save/restore ----------
     {
         rng_set_seed("STATE");
-        for (int i = 0; i < 10; i++) (void)rng_next(RNG_STREAM_BLIND);
+        for (int i = 0; i < 10; i++) (void)next(RNG_STREAM_BLIND);
 
-        uint64_t states[RNG_STREAM_COUNT];
-        rng_get_state(states);
+        static char names[64][32];
+        double vals[64];
+        int count = pr_key_count();
+        for (int i = 0; i < count; i++)
+        {
+            const char *key;
+            TEST_ASSERT(pr_key_at(i, &key, &vals[i]));
+            strcpy(names[i], key);
+        }
 
-        uint64_t next_a = rng_next(RNG_STREAM_BLIND);
-        uint64_t follow_a = rng_next(RNG_STREAM_BLIND);
+        int next_a = next(RNG_STREAM_BLIND);
+        int follow_a = next(RNG_STREAM_BLIND);
 
-        rng_set_state(states);
-        TEST_ASSERT_EQ_INT((int)rng_next(RNG_STREAM_BLIND), (int)next_a);
-        TEST_ASSERT_EQ_INT((int)rng_next(RNG_STREAM_BLIND), (int)follow_a);
+        rng_set_seed("STATE");
+        for (int i = 0; i < count; i++) pr_key_set(names[i], vals[i]);
+        TEST_ASSERT_EQ_INT(next(RNG_STREAM_BLIND), (int)next_a);
+        TEST_ASSERT_EQ_INT(next(RNG_STREAM_BLIND), (int)follow_a);
     }
 
     // ---------- seed accessor ----------

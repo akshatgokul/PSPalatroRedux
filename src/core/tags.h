@@ -59,18 +59,11 @@ struct TagActionResult
     int orbital_upgrades;
 };
 
-// Initialize tag/skip state at run start and roll Ante 1 Small/Big blind tags.
+// Initialize tag/skip state at run start. seedrun_start draws the Ante 1 Small/Big blind tags.
 void tag_init_run(struct GameState *state);
 
 // True if `type` can appear at the given ante (respects min_ante).
 bool tag_can_appear(int type, int ante);
-
-// Pick a random eligible tag for `ante` from RNG_STREAM_TAG.
-int tag_pick_next(int ante);
-
-// Roll Small Blind (index 0) and Big Blind (index 1) tags for the current ante
-// (including pre-rolling orbital_hand for Orbital Tag).
-void tag_roll_ante_blind_tags(struct GameState *state);
 
 // Add a tag to `state->active_tags[]`.
 // If `type != TAG_DOUBLE`, consumes all queued Double Tags and appends a copy
@@ -108,17 +101,6 @@ int tag_on_boss_defeat_cashout(struct GameState *state, bool is_boss);
 // - Consumes up to 1 D6 Tag -> sets `state->shop_d6_active = true`
 // - Consumes all Voucher Tags -> adds extra vouchers to `state->shop.vouchers[]`
 void tag_on_shop_start(struct GameState *state);
-
-// Shop joker creation (`store_joker_create`):
-// If an Uncommon or Rare Tag is queued (FIFO), consumes it and returns
-// JOKER_RARITY_UNCOMMON or JOKER_RARITY_RARE (caller makes that shop item free).
-// Returns -1 if none queued.
-int tag_consume_store_joker_create(struct GameState *state);
-
-// Shop joker modification (`store_joker_modify`):
-// If `joker->edition == CARD_EDITION_BASE` and an edition tag (Foil/Holo/Poly/Negative)
-// is queued (FIFO), consumes it, sets `joker->edition`, sets `*free_override = true`, returns true.
-bool tag_consume_store_joker_modify(struct GameState *state, struct Joker *joker, bool *free_override);
 
 // Shop final pass (`shop_final_pass`):
 // Consumes up to 1 Coupon Tag and marks all initial shop items & boosters `free_override = true`.

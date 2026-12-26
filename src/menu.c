@@ -952,7 +952,7 @@ static void menu_draw_pause()
     char line[96];
     snprintf(line, sizeof(line), "%s  -  %s", g_deck_defs[s->selected_deck].name, stake_get_def(s->selected_stake)->name);
     graphics_draw_text_center(font_small, line, SCREEN_WIDTH / 2.0f, 38.0f, 1.0f, COLOR_WHITE);
-    snprintf(line, sizeof(line), "Ante %d   Round %d   $%d   Seed %s", s->ante, s->round, s->wealth, rng_get_seed());
+    snprintf(line, sizeof(line), "Ante %d   Round %d   $%d   Seed %s", s->ante, s->round, s->wealth, pr_get_seed());
     graphics_draw_text_center(font_small, line, SCREEN_WIDTH / 2.0f, 52.0f, 1.0f, UI_JOKER_GREY);
 
     for (int i = 0; i < 4; i++)

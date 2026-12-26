@@ -34,6 +34,7 @@
 #include "core/challenges.h"
 #include "core/stakes.h"
 #include "core/flow.h"
+#include "core/seedrun.h"
 #include "core/profile.h"
 #include "save_utility.h"
 #include "audio.h"
@@ -105,10 +106,7 @@ float game_util_get_item_position(int i, int item_count, float start_x, float wi
 int game_util_get_first_shop_booster_index();
 int game_util_get_first_shop_item_index();
 int game_util_get_first_shop_booster_item_index();
-double random_double(double min, double max);
 float random_float(float min, float max);
-int random_int(int min, int max);
-void game_util_get_new_booster_pack(int *type, int *size);
 void game_util_get_joker_hint_value(struct Joker *joker, char *dst);
 void game_util_get_tarot_hint_value(struct Tarot *tarot, char *dst);
 bool game_util_can_tarot_be_used(int type);
@@ -232,7 +230,6 @@ void game_remove_invalid_cards_full_deck();
 
 struct Card *game_set_new_card();
 void game_add_card_to_full_deck(struct Card *card);
-void game_add_card_shuffled_to_current_deck(struct Card *card);
 
 void game_remove_joker(int index);
 

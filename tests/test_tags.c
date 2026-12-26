@@ -6,6 +6,7 @@
 #include "../src/core/vouchers.h"
 #include "../src/core/jokers.h"
 #include "../src/core/rng.h"
+#include "../src/core/seedrun.h"
 
 static struct GameState s_state;
 static struct BlindType s_blinds[GAME_BLIND_TYPE_COUNT];
@@ -46,9 +47,6 @@ static void reset_state(const char *seed)
     s_state.shop.total_items = 2;
     s_state.shop.total_boosters = 2;
     s_state.shop.reroll_cost = 5;
-    s_state.current_blinds[0] = s_blinds[GAME_BLIND_SMALL];
-    s_state.current_blinds[1] = s_blinds[GAME_BLIND_LARGE];
-    s_state.current_blinds[2] = s_blinds[GAME_BLIND_HOOK];
 
     for (int h = 0; h < GAME_POKER_HAND_COUNT; h++)
     {
@@ -59,6 +57,10 @@ static void reset_state(const char *seed)
 
     voucher_init_run(&s_state);
     tag_init_run(&s_state);
+    seedrun_start(&s_state, seed);
+    s_state.current_blinds[0] = s_blinds[GAME_BLIND_SMALL];
+    s_state.current_blinds[1] = s_blinds[GAME_BLIND_LARGE];
+    s_state.current_blinds[2] = s_blinds[GAME_BLIND_HOOK];
 }
 
 int test_tags(void)
@@ -75,19 +77,20 @@ int test_tags(void)
         }
 
         // Ante 1 must never roll min_ante=2 tags
-        rng_set_seed("TAGANTE1");
+        reset_state("TAGANTE1");
         for (int k = 0; k < 200; k++)
         {
-            int t = tag_pick_next(1);
-            TEST_ASSERT(g_tag_defs[t].min_ante <= 1);
+            seedrun_roll_blind_tags(&s_state);
+            for (int b = 0; b < 2; b++) TEST_ASSERT(g_tag_defs[s_state.blind_tags[b].type].min_ante <= 1);
         }
 
         // Ante 2 can roll min_ante=2 tags (Negative, Orbital, Handy, etc.)
         bool saw_ante2 = false;
+        s_state.ante = 2;
         for (int k = 0; k < 200; k++)
         {
-            int t = tag_pick_next(2);
-            if (g_tag_defs[t].min_ante == 2) saw_ante2 = true;
+            seedrun_roll_blind_tags(&s_state);
+            if (g_tag_defs[s_state.blind_tags[0].type].min_ante == 2) saw_ante2 = true;
         }
         TEST_ASSERT(saw_ante2);
     }
@@ -315,31 +318,44 @@ int test_tags(void)
         TEST_ASSERT(s_state.shop_d6_active);
         TEST_ASSERT_EQ_INT(s_state.shop.voucher_count, 2);
 
-        // Store joker create: FIFO Uncommon then Rare
-        TEST_ASSERT_EQ_INT(tag_consume_store_joker_create(&s_state), JOKER_RARITY_UNCOMMON);
-        TEST_ASSERT_EQ_INT(tag_consume_store_joker_create(&s_state), JOKER_RARITY_RARE);
-        TEST_ASSERT_EQ_INT(tag_consume_store_joker_create(&s_state), -1);
-
-        // Store joker modify: only modifies base-edition jokers, FIFO order, makes free
-        struct Joker j;
-        memset(&j, 0, sizeof(j));
-        j.edition = CARD_EDITION_FOIL; // already has edition -> skipped!
-        bool is_free = false;
-        TEST_ASSERT(!tag_consume_store_joker_modify(&s_state, &j, &is_free));
-        TEST_ASSERT(!is_free);
-
-        int expected_editions[4] = {
-            CARD_EDITION_FOIL, CARD_EDITION_HOLOGRAPHIC,
-            CARD_EDITION_POLYCHROME, CARD_EDITION_NEGATIVE
-        };
-        for (int e = 0; e < 4; e++)
+        // Uncommon and Rare are spent on the next two shop cards, in order, and make them free. The edition
+        // tags then go to jokers without an edition, one each, in order.
+        static const int expected_editions[4] =
         {
-            j.edition = CARD_EDITION_BASE;
-            is_free = false;
-            TEST_ASSERT(tag_consume_store_joker_modify(&s_state, &j, &is_free));
-            TEST_ASSERT_EQ_INT(j.edition, expected_editions[e]);
-            TEST_ASSERT(is_free);
+            CARD_EDITION_FOIL, CARD_EDITION_HOLOGRAPHIC, CARD_EDITION_POLYCHROME, CARD_EDITION_NEGATIVE
+        };
+        int jokers = 0, given = 0;
+        for (int k = 0; k < 200 && s_state.active_tag_count > 2; k++)   // the second D6 and the Coupon stay
+        {
+            int tags_before = s_state.active_tag_count;
+            TEST_ASSERT(seedrun_shop_item(&s_state, 0));
+            const struct Item *item = &s_state.shop.items[0];
+            if (jokers < 2)
+            {
+                TEST_ASSERT_EQ_INT(item->type, ITEM_TYPE_JOKER);
+                // the 1.0.0n rarity (1-4) picks the pool; six jokers have another one in the port's table
+                int center = seedrun_item_center(ITEM_TYPE_JOKER, item->info.joker.type);
+                TEST_ASSERT_EQ_INT(bala_centers[center].rarity, jokers == 0 ? 2 : 3);
+                TEST_ASSERT(item->free_override);
+            }
+            if (item->type != ITEM_TYPE_JOKER)
+            {
+                TEST_ASSERT(!item->free_override);
+                TEST_ASSERT_EQ_INT(s_state.active_tag_count, tags_before);
+                continue;
+            }
+            int spent = tags_before - s_state.active_tag_count - (jokers < 2 ? 1 : 0);
+            TEST_ASSERT(spent == 0 || spent == 1);
+            if (spent == 1)
+            {
+                TEST_ASSERT_EQ_INT(item->info.joker.edition, expected_editions[given]);
+                TEST_ASSERT(item->free_override);
+                given++;
+            }
+            else TEST_ASSERT(item->info.joker.edition != CARD_EDITION_BASE);    // had one already: no tag spent
+            jokers++;
         }
+        TEST_ASSERT_EQ_INT(given, 4);
 
         // Coupon Tag: marks initial items & boosters free, leaves vouchers alone
         s_state.shop.items[0].available = true;

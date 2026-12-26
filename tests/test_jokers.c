@@ -3,6 +3,7 @@
 
 #include "tests.h"
 #include "../src/core/jokers.h"
+#include "core/ljrng.h"
 #include "../src/core/rng.h"
 
 static struct Card g_cards[8];
@@ -260,7 +261,7 @@ int test_jokers(void)
 
     // ---------- 6. Certificate ----------
     {
-        rng_set_seed("CERTSEED");
+        pr_set_seed("CERTSEED");
         memset(&g_joker_state, 0, sizeof(g_joker_state));
         TEST_ASSERT(joker_certificate_create_card(&g_joker_state));
         TEST_ASSERT_EQ_INT(g_joker_state.all_cards.card_count, 1);
@@ -351,7 +352,7 @@ int test_jokers(void)
 
     // ---------- 16. Perkeo ----------
     {
-        rng_set_seed("PERKEO1");
+        pr_set_seed("PERKEO1");
         struct Consumables c;
         memset(&c, 0, sizeof(c));
         TEST_ASSERT(!joker_perkeo_duplicate_consumable(&c)); // empty -> false

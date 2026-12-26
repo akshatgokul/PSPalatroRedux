@@ -1,9 +1,7 @@
 #pragma once
 
-// core/rng.h — deterministic seeded RNG with independent streams.
-// No rand(), no wall-clock: core logic must be reproducible from a seed.
+// core/rng.h - shim over core/ljrng, to be deleted with its last caller (see rng.c).
 
-#include <stdint.h>
 #include <stdbool.h>
 
 // Independent pools so consuming one never desyncs another
@@ -32,21 +30,11 @@ void rng_set_seed(const char *seed);
 // Current run seed (set by rng_set_seed).
 const char *rng_get_seed();
 
-// Raw 64-bit draw from a stream.
-uint64_t rng_next(int stream);
-
 // Uniform integer in [min, max] (inclusive).
 int rng_range(int stream, int min, int max);
 
 // Uniform double in [min, max).
 double rng_double(int stream, double min, double max);
 
-// Uniform float in [min, max).
-float rng_float(int stream, float min, float max);
-
 // True with probability num/den (num <= den).
 bool rng_chance(int stream, int num, int den);
-
-// Save/restore all stream states (used by core/save.c).
-void rng_get_state(uint64_t states[RNG_STREAM_COUNT]);
-void rng_set_state(const uint64_t states[RNG_STREAM_COUNT]);

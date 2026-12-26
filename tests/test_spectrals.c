@@ -3,6 +3,7 @@
 
 #include "tests.h"
 #include "../src/core/spectral.h"
+#include "core/ljrng.h"
 #include "../src/core/rng.h"
 
 static struct GameState gs;
@@ -12,6 +13,7 @@ static void setup(int joker_count)
 {
     memset(&gs, 0, sizeof(gs));
     rng_set_seed("SPECTRAL");
+    pr_set_seed("SPECTRAL");
     for (int i = 0; i < 8; i++)
     {
         struct Card *c = &gs.all_cards.cards[gs.all_cards.card_count++];
@@ -114,8 +116,8 @@ int test_spectrals(void)
     // Aura edition distribution: 50 / 35 / 15
     {
         int counts[CARD_EDITION_COUNT] = { 0 };
-        rng_set_seed("AURA");
-        for (int i = 0; i < 20000; i++) counts[spectral_poll_guaranteed_edition(RNG_STREAM_EVENT)]++;
+        pr_set_seed("AURA");
+        for (int i = 0; i < 20000; i++) counts[spectral_poll_guaranteed_edition("aura")]++;
         TEST_ASSERT_EQ_INT(counts[CARD_EDITION_BASE] + counts[CARD_EDITION_NEGATIVE], 0);
         TEST_ASSERT_EQ_DBL(counts[CARD_EDITION_FOIL] / 20000.0, 0.50, 0.02);
         TEST_ASSERT_EQ_DBL(counts[CARD_EDITION_HOLOGRAPHIC] / 20000.0, 0.35, 0.02);

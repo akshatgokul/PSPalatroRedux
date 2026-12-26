@@ -1,5 +1,6 @@
 #include "blinds.h"
 #include "jokers.h"
+#include "ljrng.h"
 #include "rng.h"
 #include "decks.h"
 
@@ -168,15 +169,22 @@ void blind_on_start(struct GameState *state, bool smeared, bool pareidolia)
                     {
                         state->jokers.jokers[i].face_down = true;
                     }
-                    // Shuffle jokers (Fisher-Yates using RNG_STREAM_BLIND)
-                    for (int i = state->jokers.joker_count - 1; i > 0; i--)
+                    // blind.lua:196: three shuffles, each of which sorts by sort_id first, so only the last one shows
+                    if (state->jokers.joker_count > 1)
                     {
-                        int j = rng_range(RNG_STREAM_BLIND, 0, i);
-                        if (j != i)
+                        int order[MAX_JOKERS];
+                        int count = state->jokers.joker_count;
+                        pseudoseed("aajk");
+                        pseudoseed("aajk");
+                        for (int i = 0; i < count; i++) order[i] = i;
+                        pseudoshuffle_int(order, count, pseudoseed("aajk"));
+                        for (int i = 0; i < count; i++)
                         {
+                            int from = order[i];
+                            while (from < i) from = order[from];    // follow the swaps already done
                             struct Joker tmp = state->jokers.jokers[i];
-                            state->jokers.jokers[i] = state->jokers.jokers[j];
-                            state->jokers.jokers[j] = tmp;
+                            state->jokers.jokers[i] = state->jokers.jokers[from];
+                            state->jokers.jokers[from] = tmp;
                         }
                     }
                 }
@@ -283,12 +291,7 @@ bool blind_stay_flipped(const struct GameState *state,
         case GAME_BLIND_FISH:
             return state->blind_state.prepped;
         case GAME_BLIND_WHEEL:
-        {
-            int num = 1;
-            for (int i = 0; i < oops_count && num < 7; i++) num *= 2;
-            if (num >= 7) return true;
-            return rng_chance(RNG_STREAM_EVENT, num, 7);
-        }
+            return joker_chance("wheel", oops_count, 7);     // drawn even when it cannot fail
         default:
             return false;
     }
@@ -317,9 +320,11 @@ void blind_on_drawn_to_hand(struct GameState *state)
                 {
                     state->hand.cards[i]->selected = false;
                 }
-                int pick = rng_range(RNG_STREAM_BLIND, 0, state->hand.card_count - 1);
-                state->hand.cards[pick]->forced_selection = true;
-                state->hand.cards[pick]->selected = true;
+                struct Card *cards[MAX_CARDS];
+                int count = joker_sorted_cards(&state->hand, false, cards);
+                struct Card *forced = cards[pseudorandom_index("cerulean_bell", count)];
+                forced->forced_selection = true;
+                forced->selected = true;
                 state->selected_cards_count = 1;
             }
         }
@@ -342,7 +347,7 @@ void blind_on_drawn_to_hand(struct GameState *state)
             }
             if (cand_count > 0)
             {
-                int pick = candidates[rng_range(RNG_STREAM_BLIND, 0, cand_count - 1)];
+                int pick = joker_pick_slot("crimson_heart", candidates, cand_count);
                 state->jokers.jokers[pick].debuffed = true;
             }
         }
@@ -396,8 +401,11 @@ int blind_on_press_play(struct GameState *state, struct Card *hook_discarded_out
             int discarded = 0;
             for (int k = 0; k < 2 && state->hand.card_count > 0; k++)
             {
-                int idx = rng_range(RNG_STREAM_BLIND, 0, state->hand.card_count - 1);
-                struct Card *c = state->hand.cards[idx];
+                struct Card *cards[MAX_CARDS];
+                int count = joker_sorted_cards(&state->hand, false, cards);
+                struct Card *c = cards[pseudorandom_index("hook", count)];
+                int idx = 0;
+                while (state->hand.cards[idx] != c) idx++;
                 c->selected = false;
                 c->face_down = false;
                 for (int j = idx + 1; j < state->hand.card_count; j++)

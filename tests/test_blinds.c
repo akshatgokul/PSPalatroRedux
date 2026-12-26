@@ -3,6 +3,7 @@
 
 #include "tests.h"
 #include "../src/core/blinds.h"
+#include "core/ljrng.h"
 #include "../src/core/rng.h"
 
 static struct GameState g_bs;
@@ -66,6 +67,7 @@ int test_blinds(void)
 {
     g_test_failures = 0;
     rng_set_seed("BLINDTST");
+    pr_set_seed("BLINDTST");
 
     // ---------- 1. Non-repeating boss selection & Showdown on Ante 8 ----------
     {

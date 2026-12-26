@@ -8,6 +8,9 @@ CFLAGS = -w -O2 -std=gnu99 -msse2 -mfpmath=sse -ffp-contract=off -Ipsp_stub
 
 CORE = ../src/core/rng.c \
        ../src/core/ljrng.c \
+       ../src/core/pool_data.c \
+       ../src/core/balapool.c \
+       ../src/core/seedrun.c \
        ../src/core/hands.c \
        ../src/core/format.c \
        ../src/core/shop.c \
@@ -64,7 +67,8 @@ TESTS = test_main.c \
         test_texcache.c \
         test_challenges.c \
         test_challenge_wiring.c \
-        test_challenge_rules.c
+        test_challenge_rules.c \
+        test_seedparity.c
 
 tests_run.exe: $(CORE) $(ENGINE) $(TESTS)
 	$(CC) $(CFLAGS) -I../src -o tests_run.exe $(CORE) $(ENGINE) $(TESTS) -lm

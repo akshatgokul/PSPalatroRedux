@@ -1,10 +1,10 @@
 #include "spectral.h"
+#include "jokers.h"
+#include "ljrng.h"
 #include "rng.h"
 #include "decks.h"
 
 // core/spectral.c — vanilla Spectral effects (card.lua use_consumeable).
-
-#define SPECTRAL_STREAM RNG_STREAM_EVENT
 
 static const uint8_t g_spectral_card_enhancements[] = {
     // P_CENTER_POOLS.Enhanced minus m_stone
@@ -66,7 +66,7 @@ static bool has_joker_room(const struct GameState *gs)
     return (gs->jokers.joker_count - gs->jokers.negative_count) < gs->joker_slots;
 }
 
-static int random_editionless_joker(const struct GameState *gs)
+static int random_editionless_joker(const struct GameState *gs, const char *key)
 {
     int pool[MAX_JOKERS];
     int count = 0;
@@ -75,7 +75,7 @@ static int random_editionless_joker(const struct GameState *gs)
         if (gs->jokers.jokers[i].edition == CARD_EDITION_BASE) pool[count++] = i;
     }
     if (count == 0) return -1;
-    return pool[rng_range(SPECTRAL_STREAM, 0, count - 1)];
+    return joker_pick_slot(key, pool, count);
 }
 
 // Destroy every non-Eternal joker except `keep` (Ankh/Hex).
@@ -140,19 +140,23 @@ bool spectral_can_use(const struct GameState *gs, int type, bool hand_active)
 
 static void use_destroy_and_create(struct GameState *gs, int type, struct SpectralResult *res)
 {
-    struct Card *victim = gs->hand.cards[rng_range(SPECTRAL_STREAM, 0, gs->hand.card_count - 1)];
-    destroy_hand_card(gs, victim, res);
+    // {'S','H','D','C'} in every create event (card.lua:1268)
+    static const uint8_t suits[4] = { CARD_SUIT_SPADES, CARD_SUIT_HEARTS, CARD_SUIT_DIAMONDS, CARD_SUIT_CLUBS };
+    struct Card *cards[MAX_CARDS];
+    int hand_count = joker_sorted_cards(&gs->hand, false, cards);
+    destroy_hand_card(gs, cards[pseudorandom_index("random_destroy", hand_count)], res);
 
+    const char *key = type == SPECTRAL_TYPE_FAMILIAR ? "familiar_create" : type == SPECTRAL_TYPE_GRIM ? "grim_create" : "incantation_create";
     int count = type == SPECTRAL_TYPE_FAMILIAR ? 3 : (type == SPECTRAL_TYPE_GRIM ? 2 : 4);
     for (int i = 0; i < count; i++)
     {
         struct Card proto;
         memset(&proto, 0, sizeof(proto));
-        if (type == SPECTRAL_TYPE_FAMILIAR) proto.rank = (uint8_t)rng_range(SPECTRAL_STREAM, CARD_RANK_JACK, CARD_RANK_KING);
+        if (type == SPECTRAL_TYPE_FAMILIAR) proto.rank = (uint8_t)(CARD_RANK_JACK + pseudorandom_index(key, 3));
         else if (type == SPECTRAL_TYPE_GRIM) proto.rank = CARD_RANK_ACE;
-        else proto.rank = (uint8_t)rng_range(SPECTRAL_STREAM, CARD_RANK_2, CARD_RANK_10);
-        proto.suit = (uint8_t)rng_range(SPECTRAL_STREAM, 0, 3);
-        proto.enhancement = g_spectral_card_enhancements[rng_range(SPECTRAL_STREAM, 0, (int)sizeof(g_spectral_card_enhancements) - 1)];
+        else proto.rank = (uint8_t)(CARD_RANK_2 + pseudorandom_index(key, 9));
+        proto.suit = suits[pseudorandom_index(key, 4)];
+        proto.enhancement = g_spectral_card_enhancements[pseudorandom_index("spe_card", (int)sizeof(g_spectral_card_enhancements))];
         add_hand_card(gs, &proto, res);
     }
 }
@@ -181,7 +185,7 @@ void spectral_use(struct GameState *gs, int type, struct SpectralResult *res)
             break;
         }
         case SPECTRAL_TYPE_AURA:
-            first_selected(gs)->edition = (uint8_t)spectral_poll_guaranteed_edition(SPECTRAL_STREAM);
+            first_selected(gs)->edition = (uint8_t)spectral_poll_guaranteed_edition("aura");
             unselect_all(gs);
             break;
         case SPECTRAL_TYPE_WRAITH:
@@ -193,20 +197,21 @@ void spectral_use(struct GameState *gs, int type, struct SpectralResult *res)
             break;
         case SPECTRAL_TYPE_SIGIL:
         {
-            int suit = rng_range(SPECTRAL_STREAM, 0, 3);
+            static const uint8_t suits[4] = { CARD_SUIT_SPADES, CARD_SUIT_HEARTS, CARD_SUIT_DIAMONDS, CARD_SUIT_CLUBS };
+            int suit = suits[pseudorandom_index("sigil", 4)];
             for (int i = 0; i < gs->hand.card_count; i++) gs->hand.cards[i]->suit = (uint8_t)suit;
             break;
         }
         case SPECTRAL_TYPE_OUIJA:
         {
-            int rank = rng_range(SPECTRAL_STREAM, CARD_RANK_2, CARD_RANK_ACE);
+            int rank = CARD_RANK_2 + pseudorandom_index("ouija", CARD_RANK_COUNT);
             for (int i = 0; i < gs->hand.card_count; i++) gs->hand.cards[i]->rank = (uint8_t)rank;
             gs->run_hand_size_modifier -= 1;
             break;
         }
         case SPECTRAL_TYPE_ECTOPLASM:
         {
-            int index = random_editionless_joker(gs);
+            int index = random_editionless_joker(gs, "ectoplasm");
             gs->jokers.jokers[index].edition = CARD_EDITION_NEGATIVE;
             gs->jokers.negative_count++;
             // vanilla ecto_minus: the n-th Ectoplasm removes n hand size
@@ -217,25 +222,26 @@ void spectral_use(struct GameState *gs, int type, struct SpectralResult *res)
         case SPECTRAL_TYPE_IMMOLATE:
         {
             struct Card *pool[MAX_CARDS];
-            int count = gs->hand.card_count;
-            for (int i = 0; i < count; i++) pool[i] = gs->hand.cards[i];
+            int order[MAX_CARDS];
+            int count = joker_sorted_cards(&gs->hand, false, pool);
+            for (int i = 0; i < count; i++) order[i] = i;
+            pseudoshuffle_int(order, count, pseudoseed("immolate"));
             int destroy = MIN(SPECTRAL_MAX_DESTROYED, count);
-            for (int i = 0; i < destroy; i++)
-            {
-                int j = rng_range(SPECTRAL_STREAM, i, count - 1);
-                struct Card *tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
-                destroy_hand_card(gs, pool[i], res);
-            }
+            for (int i = 0; i < destroy; i++) destroy_hand_card(gs, pool[order[i]], res);
             gs->wealth += 20;
             break;
         }
         case SPECTRAL_TYPE_ANKH:
         {
-            int chosen = rng_range(SPECTRAL_STREAM, 0, gs->jokers.joker_count - 1);
+            int slots[MAX_JOKERS];
+            for (int i = 0; i < gs->jokers.joker_count; i++) slots[i] = i;
+            int chosen = joker_pick_slot("ankh_choice", slots, gs->jokers.joker_count);
             struct Joker copy = gs->jokers.jokers[chosen];
             keep_only_joker(gs, chosen);
             // the copy never keeps Negative
             if (copy.edition == CARD_EDITION_NEGATIVE) copy.edition = CARD_EDITION_BASE;
+            // copy_card builds a new To Do List first, which draws a hand that the copy then overwrites
+            if (copy.type == JOKER_TYPE_TO_DO_LIST) pseudoseed("to_do");
             if (gs->jokers.joker_count < MAX_JOKERS)
             {
                 gs->jokers.jokers[gs->jokers.joker_count++] = copy;
@@ -244,7 +250,7 @@ void spectral_use(struct GameState *gs, int type, struct SpectralResult *res)
         }
         case SPECTRAL_TYPE_HEX:
         {
-            int index = random_editionless_joker(gs);
+            int index = random_editionless_joker(gs, "hex");
             gs->jokers.jokers[index].edition = CARD_EDITION_POLYCHROME;
             keep_only_joker(gs, index);
             break;
@@ -263,9 +269,9 @@ void spectral_use(struct GameState *gs, int type, struct SpectralResult *res)
     }
 }
 
-int spectral_poll_guaranteed_edition(int stream)
+int spectral_poll_guaranteed_edition(const char *key)
 {
-    double poll = rng_double(stream, 0.0, 1.0);
+    double poll = pseudorandom(key);
     if (poll > 1.0 - 0.006 * 25) return CARD_EDITION_POLYCHROME;
     if (poll > 1.0 - 0.02 * 25) return CARD_EDITION_HOLOGRAPHIC;
     return CARD_EDITION_FOIL;

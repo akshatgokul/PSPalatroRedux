@@ -52,10 +52,9 @@ bool stake_joker_perishable_compat(int joker_type);
 // Clear sticker flags (for non-shop jokers such as Judgement/Wraith/Soul/Riff-Raff).
 void stake_clear_joker_stickers(struct Joker *joker);
 
-// Roll shop/Buffoon pack stickers for the current stake using RNG_STREAM_STAKE.
-// Balatro 1.0.0n (game.lua:2001): Black Stake+ rolls 30% Eternal on compatible jokers.
-// Perishable and Rental stickers do not exist in 1.0.0n and are never rolled.
-void stake_roll_joker_stickers(const struct GameState *state, struct Joker *joker);
+// Roll the 1.0.1f stickers (Orange Stake+: 30% Perishable, Gold Stake: 30% Rental) of a shop or Buffoon Pack joker.
+// `eternal` is an input: core/seedrun already drew it (30% in the shop from Black Stake on, never in packs, as in 1.0.0n).
+void stake_roll_joker_stickers(const struct GameState *state, struct Joker *joker, bool from_shop);
 
 // Sticker rule queries.
 bool stake_joker_can_sell(const struct Joker *joker);

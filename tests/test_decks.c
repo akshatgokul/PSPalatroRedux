@@ -4,14 +4,13 @@
 #include "../src/core/decks.h"
 #include "../src/core/vouchers.h"
 #include "../src/core/tags.h"
-#include "../src/core/rng.h"
+#include "../src/core/seedrun.h"
 
 static struct GameState s_state;
 
 static void init_deck_run(int deck_type, const char *seed)
 {
     memset(&s_state, 0, sizeof(s_state));
-    rng_set_seed(seed);
     s_state.ante = 1;
     s_state.selected_deck = deck_type;
     s_state.total_hands = 4;
@@ -25,8 +24,8 @@ static void init_deck_run(int deck_type, const char *seed)
     s_state.shop.reroll_cost = 5;
     voucher_init_run(&s_state);
     tag_init_run(&s_state);
-    deck_build_full_deck(&s_state);
     deck_apply_to_run(&s_state);
+    seedrun_start(&s_state, seed);
 }
 
 int test_decks(void)

@@ -3,6 +3,7 @@
 
 #include "tests.h"
 #include "core/jokers.h"
+#include "core/ljrng.h"
 #include "core/rng.h"
 #include "core/scoring.h"
 #include "core/stakes.h"
@@ -76,7 +77,7 @@ int test_jokers_extra(void)
 
     // --- 2. Invisible Joker (balatro_src/game.lua:512, card.lua:2299-2322, 2862-2872) ---
     TEST_CASE();
-    rng_set_seed("INVIS01");
+    pr_set_seed("INVIS01");
     struct Joker inv = make_joker(JOKER_TYPE_INVISIBLE_JOKER, 0, 0);
     TEST_ASSERT(!joker_is_blueprint_compatible(JOKER_TYPE_INVISIBLE_JOKER));
     TEST_ASSERT(!stake_joker_eternal_compat(JOKER_TYPE_INVISIBLE_JOKER));

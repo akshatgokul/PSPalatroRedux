@@ -1,5 +1,6 @@
 #include "save.h"
 #include "challenges.h"
+#include "seedrun.h"
 
 // core/save.c — little-endian binary dump of the portable run state.
 
@@ -214,19 +215,119 @@ static struct Card *card_at(struct GameState *state, int index)
     return &state->all_cards.cards[index];
 }
 
-// v6 payload, unchanged byte for byte
-static void write_core(SaveCursor *c, const struct GameState *state)
+static void write_draws(SaveCursor *c, const struct GameState *state)
 {
-    uint64_t rng_states[RNG_STREAM_COUNT];
-    rng_get_state(rng_states);
-
-    cur_wstr(c, rng_get_seed(), 16);
-
-    for (int i = 0; i < RNG_STREAM_COUNT; i++)
+    cur_wstr(c, pr_get_seed(), 16);
+    cur_w16(c, (uint16_t)pr_key_count());
+    for (int i = 0; i < pr_key_count(); i++)
     {
-        cur_w64(c, rng_states[i]);
+        const char *key;
+        double val;
+        pr_key_at(i, &key, &val);
+        cur_w8(c, (uint8_t)strlen(key));
+        while (*key != '\0') cur_w8(c, (uint8_t)*key++);
+        cur_wdbl(c, val);
     }
 
+    const struct SeedRun *s = &g_seedrun;
+    cur_w8(c, (uint8_t)s->ante_offset);
+    cur_w8(c, s->round_open ? 1 : 0);
+    for (int i = 0; i < BBL_COUNT; i++) cur_w8(c, s->bosses_used[i]);
+    cur_w32(c, (uint32_t)s->next_sort_id);
+    // pack_sort_id is missing on purpose: no save is made while a pack is open
+    for (int i = 0; i < MAX_ITEM_TYPES; i++) cur_w32(c, (uint32_t)s->shop_sort_id[i]);
+    cur_w16(c, state->all_cards.card_count);
+    for (int i = 0; i < state->all_cards.card_count && i < MAX_CARDS; i++) cur_w32(c, (uint32_t)s->card_sort_id[i]);
+    cur_w16(c, (uint16_t)s->deck_count);
+    for (int i = 0; i < s->deck_count; i++) cur_w16(c, (uint16_t)s->deck[i]);
+    cur_w8(c, (uint8_t)s->idol_front);
+    cur_w8(c, (uint8_t)s->mail_front);
+    cur_w8(c, (uint8_t)s->castle_front);
+    cur_w8(c, (uint8_t)s->ancient_suit);
+    for (int i = 0; i < SEEDRUN_ORBITAL_SLOTS; i++)
+    {
+        cur_w16(c, (uint16_t)s->orbital[i].ante);
+        cur_w8(c, s->orbital[i].hand[0]);
+        cur_w8(c, s->orbital[i].hand[1]);
+    }
+}
+
+static bool read_draws(SaveCursor *c)
+{
+    char seed[16], key[256];
+    uint16_t count, v16;
+    uint32_t v;
+    uint8_t small, len;
+    if (!cur_rstr(c, seed, sizeof(seed)) || !cur_r16(c, &count)) return false;
+    pr_set_seed(seed);
+    for (int i = 0; i < count; i++)
+    {
+        double val;
+        if (!cur_r8(c, &len)) return false;
+        for (int k = 0; k < len; k++)
+        {
+            if (!cur_r8(c, &small) || small == '\0') return false;
+            key[k] = (char)small;
+        }
+        key[len] = '\0';
+        if (!cur_rdbl(c, &val)) return false;
+        pr_key_set(key, val);
+    }
+    if (pr_overflowed()) return false;
+
+    struct SeedRun *s = &g_seedrun;
+    memset(s, 0, sizeof(*s));
+    if (!cur_r8(c, &small) || small > 1) return false;
+    s->ante_offset = (int8_t)small;
+    if (!cur_r8(c, &small)) return false;
+    s->round_open = small != 0;
+    for (int i = 0; i < BBL_COUNT; i++)
+    {
+        if (!cur_r8(c, &s->bosses_used[i])) return false;
+    }
+    if (!cur_r32(c, &v)) return false;
+    s->next_sort_id = (int32_t)v;
+    for (int i = 0; i < MAX_ITEM_TYPES; i++)
+    {
+        if (!cur_r32(c, &v)) return false;
+        s->shop_sort_id[i] = (int32_t)v;
+    }
+    uint16_t cards;
+    if (!cur_r16(c, &cards) || cards > MAX_CARDS) return false;
+    for (int i = 0; i < cards; i++)
+    {
+        if (!cur_r32(c, &v)) return false;
+        s->card_sort_id[i] = (int32_t)v;
+    }
+    if (!cur_r16(c, &v16) || v16 > MAX_CARDS) return false;
+    s->deck_count = (int16_t)v16;
+    for (int i = 0; i < s->deck_count; i++)
+    {
+        if (!cur_r16(c, &v16) || v16 >= cards) return false;
+        s->deck[i] = (int16_t)v16;
+    }
+    int8_t *fronts[3] = { &s->idol_front, &s->mail_front, &s->castle_front };
+    for (int i = 0; i < 3; i++)
+    {
+        if (!cur_r8(c, &small) || !in_range((int8_t)small, -1, 52)) return false;
+        *fronts[i] = (int8_t)small;
+    }
+    if (!cur_r8(c, &small) || (small != 0 && strchr("SHCD", small) == NULL)) return false;
+    s->ancient_suit = (char)small;
+    for (int i = 0; i < SEEDRUN_ORBITAL_SLOTS; i++)
+    {
+        if (!cur_r16(c, &v16)) return false;
+        s->orbital[i].ante = (int16_t)v16;
+        for (int k = 0; k < 2; k++)
+        {
+            if (!cur_r8(c, &s->orbital[i].hand[k]) || s->orbital[i].hand[k] >= GAME_POKER_HAND_COUNT) return false;
+        }
+    }
+    return true;
+}
+
+static void write_core(SaveCursor *c, const struct GameState *state)
+{
     cur_w32(c, (uint32_t)state->ante);
     cur_w32(c, (uint32_t)state->blind);
     cur_w32(c, (uint32_t)state->round);
@@ -355,7 +456,7 @@ static void write_core(SaveCursor *c, const struct GameState *state)
     cur_w8(c, state->joker_pool_flags);
 }
 
-// ---------- v7 extension ----------
+// ---------- extension block ----------
 
 static void write_joker_full(SaveCursor *c, const struct Joker *j)
 {
@@ -574,6 +675,7 @@ static void write_ext(SaveCursor *c, const struct GameState *state)
 
 static void write_payload(SaveCursor *c, const struct GameState *state)
 {
+    write_draws(c, state);
     write_core(c, state);
     write_ext(c, state);
     // Inflation counter: optional trailing byte (1-127), absent when 0, so older saves and every other run are unchanged
@@ -791,16 +893,7 @@ static bool deserialize_checked(struct GameState *state, const uint8_t *buffer, 
     SaveCursor body = { (uint8_t *)buffer + 8 + 4, payload_size, 0, false };
     SaveCursor *c = &body;
 
-    char seed[16];
-    if (!cur_rstr(c, seed, sizeof(seed))) return false;
-    rng_set_seed(seed);
-
-    uint64_t rng_states[RNG_STREAM_COUNT];
-    for (int i = 0; i < RNG_STREAM_COUNT; i++)
-    {
-        if (!cur_r64(c, &rng_states[i])) return false;
-    }
-    rng_set_state(rng_states);
+    if (!read_draws(c)) return false;
 
     uint32_t v;
 
@@ -1020,14 +1113,9 @@ static bool deserialize_checked(struct GameState *state, const uint8_t *buffer, 
 
     #undef READ_U32
 
-    // The v6 payload ends here; v7 appends the extension block. A v6 file converts to "not live".
-    state->snapshot_live = false;
+    if (!read_ext(c, state)) return false;
     state->inflation = 0;
-    state->pending_tag_pack_count = 0;
-    state->shop_d6_active = false;
-    state->challenge = -1;
-    if (version >= 7 && !read_ext(c, state)) return false;
-    if (version >= 7 && c->pos < c->size)
+    if (c->pos < c->size)
     {
         uint8_t infl;
         if (!cur_r8(c, &infl) || infl < 1 || infl > 127) return false;

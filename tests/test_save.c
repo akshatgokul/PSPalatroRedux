@@ -6,6 +6,7 @@
 #include "../src/core/profile.h"
 #include "../src/core/save_pack.h"
 #include "../src/core/jokers.h"
+#include "../src/core/seedrun.h"
 
 static struct GameState g_save_state_a;
 static struct GameState g_save_state_b;
@@ -454,9 +455,26 @@ int test_save(void)
     g_save_state_a.five_of_a_kind_enabled = false;
 
     // consume some rng so stream states are non-trivial
-    (void)rng_next(RNG_STREAM_JOKER);
-    (void)rng_next(RNG_STREAM_EVENT);
+    (void)pseudorandom("Joker1sho1");
+    (void)pseudorandom("boss");
     (void)rng_range(RNG_STREAM_OTHER, 0, 999);
+
+    // the draw state GameState has no room for
+    memset(&g_seedrun, 0, sizeof(g_seedrun));
+    g_seedrun.ante_offset = 1;
+    g_seedrun.bosses_used[BBL_HOOK] = 2;
+    g_seedrun.next_sort_id = 70000;
+    g_seedrun.card_sort_id[51] = 69999;
+    g_seedrun.shop_sort_id[1] = 12;
+    g_seedrun.deck_count = 52;
+    for (int i = 0; i < 52; i++) g_seedrun.deck[i] = (int16_t)(51 - i);
+    g_seedrun.idol_front = 51;
+    g_seedrun.mail_front = -1;
+    g_seedrun.ancient_suit = 'H';
+    g_seedrun.orbital[3].ante = -2;
+    g_seedrun.orbital[3].hand[1] = GAME_POKER_HAND_FLUSH;
+    static struct SeedRun draws;
+    draws = g_seedrun;
 
     // ---------- serialize / deserialize ----------
     size_t size = save_serialized_size(&g_save_state_a);
@@ -468,7 +486,9 @@ int test_save(void)
 
     TEST_ASSERT(save_serialize(&g_save_state_a, buffer, size));
 
+    memset(&g_seedrun, 0x55, sizeof(g_seedrun));
     TEST_ASSERT(save_deserialize(&g_save_state_b, buffer, size));
+    TEST_ASSERT(memcmp(&g_seedrun, &draws, sizeof(draws)) == 0);
 
     // ---------- verify the round trip ----------
     TEST_ASSERT_STR_EQ(rng_get_seed(), "ROUNDTRIP");
@@ -561,13 +581,21 @@ int test_save(void)
     TEST_ASSERT_EQ_INT(g_save_state_b.current_blinds[2].type, GAME_BLIND_HEAD);
     TEST_ASSERT_EQ_INT(g_save_state_b.joker_pool_flags, 0x05);
 
-    // rng continues identically after load: capture the post-serialize draws,
-    // then re-load (which restores stream state to serialize time) and repeat
-    uint64_t expected_joker_next = rng_next(RNG_STREAM_JOKER);
-    uint64_t expected_event_next = rng_next(RNG_STREAM_EVENT);
+    // draws continue identically after load: capture the post-serialize ones, then re-load and repeat
+    double expected_joker = pseudorandom("Joker1sho1"), expected_boss = pseudorandom("boss");
+    double expected_new = pseudorandom("a key the save does not have");
     TEST_ASSERT(save_deserialize(&g_save_state_b, buffer, size));
-    TEST_ASSERT_EQ_INT((int)rng_next(RNG_STREAM_JOKER), (int)expected_joker_next);
-    TEST_ASSERT_EQ_INT((int)rng_next(RNG_STREAM_EVENT), (int)expected_event_next);
+    TEST_ASSERT(pseudorandom("Joker1sho1") == expected_joker);
+    TEST_ASSERT(pseudorandom("boss") == expected_boss);
+    TEST_ASSERT(pseudorandom("a key the save does not have") == expected_new);
+    TEST_ASSERT(save_deserialize(&g_save_state_b, buffer, size));
+
+    // draw state out of range: refused
+    EXPECT_REFUSED(g_seedrun.deck[0], 52);
+    EXPECT_REFUSED(g_seedrun.idol_front, 52);
+    EXPECT_REFUSED(g_seedrun.ancient_suit, 'X');
+    EXPECT_REFUSED(g_seedrun.orbital[0].hand[0], GAME_POKER_HAND_COUNT);
+    EXPECT_REFUSED(g_seedrun.ante_offset, 2);
 
     // ---------- corruption detection ----------
     // bad magic
@@ -594,17 +622,8 @@ int test_save(void)
         TEST_ASSERT(!save_deserialize(&g_save_state_b, old, size));
         free(old);
     }
-    // valid checksum but out-of-range stage: still refused, never indexes out of bounds
-    {
-        unsigned char *bad = malloc(size);
-        memcpy(bad, buffer, size);
-        size_t stage_offset = 8 + 4 + 16 + 8 * RNG_STREAM_COUNT + 4;   // payload start + seed + rng + ante -> blind
-        bad[stage_offset] = 9;
-        uint32_t sum = save_checksum(bad + 12, size - 12 - 4);
-        for (int i = 0; i < 4; i++) bad[size - 4 + i] = (unsigned char)(sum >> (8 * i));
-        TEST_ASSERT(!save_deserialize(&g_save_state_b, bad, size));
-        free(bad);
-    }
+    // valid checksum but out-of-range blind: still refused, never indexes out of bounds
+    EXPECT_REFUSED(g_save_state_a.blind, 9);
     // empty and tiny buffers
     TEST_ASSERT(!save_deserialize(&g_save_state_b, buffer, 0));
     TEST_ASSERT(!save_deserialize(&g_save_state_b, buffer, 15));

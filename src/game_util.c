@@ -620,21 +620,10 @@ void game_util_copy_deck(struct CardReferences *src, struct CardReferences *dst)
     dst->card_count = src->card_count;
 }
 
+// The seeded shuffles are in game_start_ingame and game_start_shop; this lays the deck out in the resulting order.
 void game_util_shuffle_deck(struct CardReferences *deck)
 {
-    for(int i = deck->card_count - 1; i > 0; i--)
-    {
-        int from = i;
-        int to = game_util_rand(0, i);
-
-        if (from != to)
-        {
-            struct Card *temp;
-            temp = deck->cards[to];
-            deck->cards[to] = deck->cards[from];
-            deck->cards[from] = temp;
-        }
-    }
+    seedrun_deal(&g_game_state, deck);
 }
 
 int game_util_rand(int min, int max)
@@ -739,51 +728,10 @@ int game_util_get_first_shop_booster_item_index()
     return -1;
 }
 
-double random_double(double min, double max)
-{
-    return rng_double(RNG_STREAM_OTHER, min, max);
-}
-
+// Cosmetic only (card wobble): not seeded, and never saved.
 float random_float(float min, float max)
 {
-    return rng_float(RNG_STREAM_OTHER, min, max);
-}
-
-int random_int(int min, int max)
-{
-    return rng_range(RNG_STREAM_OTHER, min, max);
-}
-
-void game_util_get_new_booster_pack(int *type, int *size)
-{
-    const struct ChallengeDef *ch = challenge_active();
-    double total = g_booster_packs_weights_total;
-    if (ch != NULL)    // challenge: banned pack types leave the weight sum
-    {
-        total = 0.0;
-        for (int i = 0; i < BOOSTER_PACK_TYPE_COUNT; i++)
-            if (!challenge_is_banned(ch, CH_BAN_BOOSTER, i))
-                for (int j = 0; j < BOOSTER_PACK_SIZE_COUNT; j++) total += g_booster_packs_weights[i][j];
-    }
-    double r = rng_double(RNG_STREAM_BOOSTER, 0.0, total);
-
-    double t = 0.0;
-    for (int i = 0; i < BOOSTER_PACK_TYPE_COUNT; i++)
-    {
-        if (challenge_is_banned(ch, CH_BAN_BOOSTER, i)) continue;
-        for (int j = 0; j < BOOSTER_PACK_SIZE_COUNT; j++)
-        {
-            t += g_booster_packs_weights[i][j];
-            if (r < t) {
-                *type = i;
-                *size = j;
-                return;
-            }
-        }
-    }
-
-    *type = BOOSTER_PACK_TYPE_COUNT - 2;
-    *size = BOOSTER_PACK_SIZE_COUNT - 1;
+    return min + (max - min) * ((float)rand() / (float)RAND_MAX);
 }
 
 void game_util_get_joker_hint_value(struct Joker *joker, char *dst)
@@ -1195,22 +1143,6 @@ int game_util_get_hand_size()
 int game_util_get_shop_joker_edition()
 {
     return voucher_poll_joker_edition(&g_game_state);
-}
-
-// Standard Pack card (card.lua:1706-1720, poll_edition common_events.lua:2051), vanilla odds:
-//   40% Enhanced (uniform over all 8 enhancements, Stone included), 20% seal (uniform over 4),
-//   edition poll with mod 2*edition_rate and no Negative: Poly 1.2%, Holo 2.8%, Foil 4% at rate 1.
-void game_util_roll_standard_pack_card(int *enhancement, int *edition, int *seal)
-{
-    double mod = 2.0 * (double)voucher_edition_rate(&g_game_state);
-    double poll = rng_double(RNG_STREAM_EDITION, 0.0, 1.0);
-
-    *enhancement = rng_double(RNG_STREAM_BOOSTER, 0.0, 1.0) > 0.6 ? rng_range(RNG_STREAM_BOOSTER, 1, CARD_ENHANCEMENT_COUNT - 1) : CARD_ENHANCEMENT_NONE;
-    if (poll > 1.0 - 0.006 * mod) *edition = CARD_EDITION_POLYCHROME;
-    else if (poll > 1.0 - 0.02 * mod) *edition = CARD_EDITION_HOLOGRAPHIC;
-    else if (poll > 1.0 - 0.04 * mod) *edition = CARD_EDITION_FOIL;
-    else *edition = CARD_EDITION_BASE;
-    *seal = rng_double(RNG_STREAM_BOOSTER, 0.0, 1.0) > 0.8 ? rng_range(RNG_STREAM_BOOSTER, CARD_SEAL_GOLD, CARD_SEAL_PURPLE) : CARD_SEAL_NONE;
 }
 
 int game_util_get_discount_percent()

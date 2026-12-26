@@ -1,6 +1,6 @@
 // tests/test_persist.c — mid-run persistence: a bot plays the REAL engine (game.c / automated_events.c on the host),
 // the state is saved with game_autosave_on_exit() and reloaded with game_continue_run() after every action at a stable
-// point, and the per-action state hash must equal the uninterrupted run. Plus: v6 fixture, unknown version, fuzz, budget.
+// point, and the per-action state hash must equal the uninterrupted run. Plus: old and unknown versions, fuzz, budget.
 
 #include "tests.h"
 #include <stdlib.h>
@@ -98,9 +98,21 @@ static uint32_t state_hash(void)
     for (int i = 0; i < GAME_BLIND_TYPE_COUNT; i++) hi(s->blind_state.boss_used[i]);
     hi(g_joker_types[JOKER_TYPE_CAVENDISH].enabled);
     hb(rng_get_seed(), strlen(rng_get_seed()));
-    uint64_t rs[RNG_STREAM_COUNT];
-    rng_get_state(rs);
-    hb(rs, sizeof(rs));
+    for (int i = 0; i < pr_key_count(); i++)
+    {
+        const char *key;
+        double val;
+        pr_key_at(i, &key, &val);
+        hb(key, strlen(key));
+        hd(val);
+    }
+    const struct SeedRun *d = &g_seedrun;
+    hi(d->ante_offset); hi(d->round_open); hi(d->next_sort_id); hi(d->deck_count);
+    hi(d->idol_front); hi(d->mail_front); hi(d->castle_front); hi(d->ancient_suit);
+    for (int i = 0; i < BBL_COUNT; i++) hi(d->bosses_used[i]);
+    for (int i = 0; i < s->all_cards.card_count; i++) hi(d->card_sort_id[i]);
+    for (int i = 0; i < d->deck_count; i++) hi(d->deck[i]);
+    for (int i = 0; i < SEEDRUN_ORBITAL_SLOTS; i++) { hi(d->orbital[i].ante); hi(d->orbital[i].hand[0]); hi(d->orbital[i].hand[1]); }
 
     if (s->stage == GAME_STAGE_INGAME)
     {
@@ -349,10 +361,8 @@ static uint32_t g_hash_plain[ACTIONS];
 static long long g_dbg_plain[ACTIONS][6];
 static void dbg_fill(long long *d)
 {
-    uint64_t rs[RNG_STREAM_COUNT];
-    rng_get_state(rs);
-    d[0] = g_game_state.wealth; d[1] = (long long)(rs[RNG_STREAM_BOOSTER] & 0xFFFFFF); d[2] = (long long)(rs[RNG_STREAM_OTHER] & 0xFFFFFF);
-    d[3] = g_game_state.shop.item_count * 1000 + g_game_state.shop.booster_count * 100 + g_game_state.shop.voucher_count * 10 + g_game_state.shop.rerolls + (g_game_state.shop.boosters[0].available ? 100000 : 0) + (g_game_state.shop.boosters[1].available ? 200000 : 0) + (g_game_state.shop.items[0].available ? 1000000 : 0) + (g_game_state.shop.items[1].available ? 2000000 : 0) + (g_game_state.shop.items[2].available ? 4000000 : 0); d[4] = g_game_state.shop.opened_booster.type * 10 + g_game_state.shop.opened_booster.size; d[5] = (long long)(rs[RNG_STREAM_JOKER] & 0xFFFFFF);
+    d[0] = g_game_state.wealth; d[1] = pr_key_count(); d[2] = g_seedrun.next_sort_id;
+    d[3] = g_game_state.shop.item_count * 1000 + g_game_state.shop.booster_count * 100 + g_game_state.shop.voucher_count * 10 + g_game_state.shop.rerolls + (g_game_state.shop.boosters[0].available ? 100000 : 0) + (g_game_state.shop.boosters[1].available ? 200000 : 0) + (g_game_state.shop.items[0].available ? 1000000 : 0) + (g_game_state.shop.items[1].available ? 2000000 : 0) + (g_game_state.shop.items[2].available ? 4000000 : 0); d[4] = g_game_state.shop.opened_booster.type * 10 + g_game_state.shop.opened_booster.size; d[5] = g_seedrun.deck_count;
 }
 static struct { int reloads, skipped, in_hand, in_shop, in_blinds, runs, stickered; size_t max_size; double max_ms; } g_stats;
 
@@ -383,6 +393,7 @@ static void play_actions(bool reload, uint32_t seed)
             g_stats.runs++;
             new_run();
         }
+        TEST_ASSERT(!seedrun_overflowed() && !pr_overflowed());
         uint32_t h = state_hash();
         if (!reload) { g_hash_plain[step] = h; dbg_fill(g_dbg_plain[step]); continue; }
 
@@ -408,6 +419,12 @@ static void play_actions(bool reload, uint32_t seed)
             continue;
         }
         free(before);
+        for (int again = 0; again < 3 && ms >= 100.0; again++)     // a busy disk is not a slow save: time it again
+        {
+            t0 = clock();
+            game_autosave_on_exit();
+            ms = (double)(clock() - t0) * 1000.0 / CLOCKS_PER_SEC;
+        }
         if (ms > g_stats.max_ms) g_stats.max_ms = ms;
         size_t n = 0;
         uint8_t *bytes = read_file(SAVE_FILE_NAME, &n);
@@ -488,62 +505,58 @@ static void test_checkpoint_rerun_same_deal(void)
     free(ck);
 }
 
-static void test_v6_fixture(void)
+// The next `shops` shops, rerolls included, as one string of their draws
+static void upcoming_shops(char *out, size_t cap)
 {
-    static struct GameState st;
+    size_t n = 0;
+    for (int roll = 0; roll < 12; roll++)
+    {
+        g_game_state.wealth = 1000;
+        if (roll % 3 == 2) seedrun_roll_blind_tags(&g_game_state);
+        game_shop_reroll();
+        for (int i = 0; i < g_game_state.shop.total_items && n + 48 < cap; i++)
+        {
+            BalaCard c = seedrun_item_card(&g_game_state.shop.items[i]);
+            n += (size_t)snprintf(out + n, cap - n, "%d.%d.%d.%d ", c.center, c.front, c.edition, c.eternal);
+        }
+        n += (size_t)snprintf(out + n, cap - n, "[%d %d] ", g_game_state.blind_tags[0].type, g_game_state.blind_tags[1].type);
+    }
+}
+
+// Saved in the middle of a shop with an unspent tag and queued packs, a run goes on with the draws it would have had
+static void test_mid_shop_same_draws(void)
+{
     TEST_CASE();
-    memset(&st, 0, sizeof(st));
-    TEST_ASSERT_EQ_INT(FIXTURE_V6[8], 6);
-    TEST_ASSERT(save_deserialize(&st, FIXTURE_V6, sizeof(FIXTURE_V6)));
-    TEST_ASSERT_EQ_INT(save_last_result(), SAVE_RESULT_OK);
-    TEST_ASSERT_EQ_INT(st.ante, 4);
-    TEST_ASSERT_EQ_INT(st.blind, GAME_BLIND_LARGE);
-    TEST_ASSERT_EQ_INT(st.round, 11);
-    TEST_ASSERT_EQ_INT(st.wealth, 27);
-    TEST_ASSERT_EQ_INT(st.stage, GAME_STAGE_BLINDS);
-    TEST_ASSERT_EQ_INT(st.jokers.joker_count, 3);
-    TEST_ASSERT_EQ_INT(st.jokers.jokers[0].type, JOKER_TYPE_EGG);
-    TEST_ASSERT_EQ_INT(st.jokers.jokers[0].edition, CARD_EDITION_FOIL);
-    TEST_ASSERT_EQ_INT(st.jokers.jokers[0].sell_bonus, 6);
-    TEST_ASSERT(st.jokers.jokers[1].eternal);
-    TEST_ASSERT(st.jokers.jokers[2].perishable && st.jokers.jokers[2].rental);
-    TEST_ASSERT_EQ_INT(st.jokers.jokers[2].perish_tally, 3);
-    TEST_ASSERT_EQ_INT(st.consumables.item_count, 2);
-    TEST_ASSERT_EQ_INT(st.consumables.items[0].tarot.type, TAROT_TYPE_HERMIT);
-    TEST_ASSERT_EQ_INT(st.all_cards.cards[7].enhancement, CARD_ENHANCEMENT_GLASS);
-    TEST_ASSERT_EQ_INT(st.all_cards.cards[8].seal, CARD_SEAL_RED);
-    TEST_ASSERT_EQ_INT(st.current_deck.card_count, 52);
-    TEST_ASSERT_EQ_INT((int)(st.current_deck.cards[0] - st.all_cards.cards), 51);
-    TEST_ASSERT_EQ_INT(st.active_tag_count, 2);
-    TEST_ASSERT_EQ_INT(st.active_tags[1].orbital_hand, 6);
-    TEST_ASSERT_EQ_INT(st.selected_deck, 2);
-    TEST_ASSERT(!st.snapshot_live && st.pending_tag_pack_count == 0);
+    g_lcg = 9; g_run_no = 400; g_stake = STAKE_COUNT - 1;
+    new_run();
+    g_stake = 0;
+    game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_PICK_HAND);
+    settle();
+    game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_WON);
+    game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
+    settle();
+    g_game_state.wealth = 1000;
+    game_shop_reroll();
+    tag_add(&g_game_state, TAG_RARE, GAME_POKER_HAND_NONE);
+    g_game_state.pending_tag_packs[0].type = BOOSTER_PACK_TYPE_ARCANA;
+    g_game_state.pending_tag_packs[0].size = BOOSTER_PACK_SIZE_MEGA;
+    g_game_state.pending_tag_pack_count = 1;
+    TEST_ASSERT_EQ_INT(game_autosave_on_exit(), FLOW_SNAP_NOW);
 
-    // converting = re-serializing as v7; it grows by exactly the 3-byte non-live extension and reloads equal
-    size_t n = save_serialized_size(&st);
-    TEST_ASSERT_EQ_INT((int)n, (int)sizeof(FIXTURE_V6) + 3);
-    uint8_t *v7 = malloc(n);
-    TEST_ASSERT(save_serialize(&st, v7, n));
-    TEST_ASSERT_EQ_INT(v7[8], SAVE_VERSION);
-    TEST_ASSERT(memcmp(v7 + 12, FIXTURE_V6 + 12, sizeof(FIXTURE_V6) - 16) == 0);   // v6 payload carried over byte for byte
-    static struct GameState st2;
-    memset(&st2, 0, sizeof(st2));
-    TEST_ASSERT(save_deserialize(&st2, v7, n));
-    uint8_t *again = malloc(n);
-    TEST_ASSERT(save_serialize(&st2, again, n) && memcmp(again, v7, n) == 0);
-    free(again);
-    free(v7);
-
-    // through the real Continue path, from a v6 file
-    write_file(SAVE_FILE_NAME, FIXTURE_V6, sizeof(FIXTURE_V6));
+    char plain[4000], resumed[4000];
+    uint32_t saved = state_hash();
+    upcoming_shops(plain, sizeof(plain));
+    uint32_t plain_end = state_hash();
     memset(&g_game_state, 0, sizeof(g_game_state));
-    memset(&g_settings, 0, sizeof(g_settings));
-    g_settings.hand_size = 8; g_settings.shop_item_slots = 2; g_settings.shop_booster_slots = 2; g_settings.joker_slots = 5; g_settings.consumable_slots = 2;
+    memset(&g_seedrun, 0, sizeof(g_seedrun));
+    pr_set_seed("OTHER");
     TEST_ASSERT(game_continue_run());
-    TEST_ASSERT_EQ_INT(g_game_state.ante, 4);
-    TEST_ASSERT_EQ_INT(g_game_state.jokers.joker_count, 3);
-    TEST_ASSERT(g_joker_types[JOKER_TYPE_CAVENDISH].enabled);       // pool flag bit 0 of the fixture
-    TEST_ASSERT(save_version_readable(6) && save_version_readable(7) && !save_version_readable(5) && !save_version_readable(8));
+    TEST_ASSERT_EQ_INT(state_hash(), saved);
+    TEST_ASSERT_EQ_INT(g_game_state.pending_tag_pack_count, 1);
+    upcoming_shops(resumed, sizeof(resumed));
+    TEST_ASSERT(strlen(plain) > 200);
+    TEST_ASSERT_STR_EQ(resumed, plain);
+    TEST_ASSERT_EQ_INT(state_hash(), plain_end);
 }
 
 static void refix_checksum(uint8_t *b, size_t n)
@@ -554,7 +567,9 @@ static void refix_checksum(uint8_t *b, size_t n)
 
 static void test_unknown_version_kept(void)
 {
-    static const uint32_t versions[] = { 0, 5, 8, 99, 0xFFFFFFFFu };
+    // 6 and 7 are real old formats: their random state cannot be carried over
+    static const uint32_t versions[] = { 0, 5, 6, 7, SAVE_VERSION + 1, 99, 0xFFFFFFFFu };
+    TEST_ASSERT(save_version_readable(SAVE_VERSION) && !save_version_readable(7) && !save_version_readable(SAVE_VERSION + 1));
     for (size_t k = 0; k < sizeof(versions) / sizeof(versions[0]); k++)
     {
         TEST_CASE();
@@ -575,10 +590,13 @@ static void test_unknown_version_kept(void)
 
     // corrupt data of a KNOWN version is still dropped, as before
     TEST_CASE();
-    uint8_t *b = malloc(sizeof(FIXTURE_V6));
-    memcpy(b, FIXTURE_V6, sizeof(FIXTURE_V6));
+    g_run_no = 500;
+    new_run();
+    TEST_ASSERT(game_save_checkpoint());
+    size_t size;
+    uint8_t *b = read_file(SAVE_FILE_NAME, &size);
     b[100] ^= 0x55;
-    write_file(SAVE_FILE_NAME, b, sizeof(FIXTURE_V6));
+    write_file(SAVE_FILE_NAME, b, size);
     TEST_ASSERT(!game_continue_run());
     TEST_ASSERT_EQ_INT(save_last_result(), SAVE_RESULT_CORRUPT);
     size_t n;
@@ -656,12 +674,12 @@ static void test_fuzz_and_ext_validation(void)
     TEST_ASSERT(!save_deserialize(&scratch, longer, n + 1));
     free(longer);
 
-    // live flag on a stage that cannot be live: take the Blind Select state of the fixture, v7-ize, flip the flag
-    static struct GameState st;
-    TEST_ASSERT(save_deserialize(&st, FIXTURE_V6, sizeof(FIXTURE_V6)));
-    size_t m = save_serialized_size(&st);
+    // live flag on a stage that cannot be live: take a Blind Select state, flip the flag
+    g_run_no = 600;
+    new_run();
+    size_t m = save_serialized_size(&g_game_state);
     uint8_t *c = malloc(m);
-    TEST_ASSERT(save_serialize(&st, c, m));
+    TEST_ASSERT(save_serialize(&g_game_state, c, m));
     TEST_ASSERT(save_deserialize(&scratch, c, m));
     c[m - 4 - 3] = 1;                                 // ext byte 0 = live
     refix_checksum(c, m);
@@ -728,7 +746,7 @@ static void test_unknown_version_bad_checksum(void)
     TEST_CASE();
     uint8_t *b = malloc(sizeof(FIXTURE_V6));
     memcpy(b, FIXTURE_V6, sizeof(FIXTURE_V6));
-    b[8] = 8; b[9] = b[10] = b[11] = 0;
+    b[8] = SAVE_VERSION + 1; b[9] = b[10] = b[11] = 0;
     b[sizeof(FIXTURE_V6) - 1] ^= 0xFF;                // checksum deliberately wrong
     write_file(SAVE_FILE_NAME, b, sizeof(FIXTURE_V6));
     TEST_ASSERT(!game_continue_run());
@@ -745,7 +763,7 @@ int test_persist(void)
     g_test_failures = 0;
     test_replay_equivalence();
     test_checkpoint_rerun_same_deal();
-    test_v6_fixture();
+    test_mid_shop_same_draws();
     test_unknown_version_kept();
     test_fuzz_and_ext_validation();
     test_pack_not_snapshotted();

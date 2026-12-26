@@ -11,6 +11,7 @@
 #include "core/tags.h"
 #include "core/jokers.h"
 #include "core/decks.h"
+#include "core/seedrun.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -25,7 +26,6 @@ void game_add_card_to_full_deck(struct Card *card);
 void game_add_card_to_hand(struct Card *card);
 int game_util_get_new_joker_type(int excluded_joker_types[], int excluded_joker_types_count, bool only_commons);
 bool game_util_chance_occurs(int num, int den);
-void game_util_get_new_booster_pack(int *type, int *size);
 void automated_event_set(int event_id, int num_params, ...);
 bool automated_event_run(void);
 // Used by test_rates_popup_ring; these only live in src/global.h (values must match it).
@@ -48,6 +48,7 @@ extern int g_automated_event_stack_pos;
 // Must match extended SCORE_NUMBER_TEXT_* in src/automated_events.c and src/draw.c
 #define RT18_POPUP_FILTER   10
 #define RT18_POPUP_TAROT    11
+#define RT18_POPUP_PLANET   12
 #define RT18_POPUP_RED      14
 #define RT18_POPUP_BLUE     16
 
@@ -118,6 +119,20 @@ static struct Card *rates_add_hand_card(int rank, int suit, int enhancement, boo
     return c;
 }
 
+// One card of a shop with a single slot
+static const struct Item *shop_draw(struct GameState *st)
+{
+    st->shop.total_items = 1;
+    seedrun_shop_item(st, 0);
+    return &st->shop.items[0];
+}
+
+static void shop_draw_types(struct GameState *st, const char *seed, int counts[5])
+{
+    pr_set_seed(seed);
+    for (int i = 0; i < STAT_DRAWS; i++) counts[shop_draw(st)->type]++;
+}
+
 // ---------------------------------------------------------------------------
 // 1. Joker rarity weights (balatro_src/functions/common_events.lua:1965-1966)
 //    Real: Common 70%, Uncommon 25%, Rare 5%.
@@ -127,13 +142,13 @@ static void test_rate_joker_rarity(void)
 {
     TEST_CASE();
     rates_fresh_run("RT18RAR");
-    rng_set_seed("RT18RAR");
 
     int counts[4] = { 0, 0, 0, 0 };
     for (int i = 0; i < STAT_DRAWS; i++)
     {
-        int jtype = game_util_get_new_joker_type(NULL, 0, false);
-        int rar = g_joker_types[jtype].rarity;
+        struct Item item;
+        seedrun_create_item(&g_game_state, BTYPE_JOKER, false, BALA_NIL, false, BC_NONE, "sho", &item);
+        int rar = bala_centers[seedrun_item_center(ITEM_TYPE_JOKER, item.info.joker.type)].rarity - 1;  // the pool it came from
         if (rar >= 0 && rar < 4) counts[rar]++;
     }
 
@@ -163,9 +178,8 @@ static void test_rate_shop_card_types(void)
     // Base shop
     TEST_CASE();
     memset(&st, 0, sizeof(st));
-    rng_set_seed("RT18SHP1");
     int c_base[5] = { 0 };
-    for (int i = 0; i < STAT_DRAWS; i++) c_base[voucher_roll_shop_item_type(&st, 0.0)]++;
+    shop_draw_types(&st, "RT18SHP1", c_base);
     // Tolerance: +/- 0.020 (~4.4 SE at p=0.5)
     TEST_ASSERT_EQ_DBL((double)c_base[ITEM_TYPE_JOKER] / STAT_DRAWS, 20.0 / 28.0, 0.020);
     TEST_ASSERT_EQ_DBL((double)c_base[ITEM_TYPE_TAROT] / STAT_DRAWS, 4.0 / 28.0, 0.020);
@@ -177,9 +191,8 @@ static void test_rate_shop_card_types(void)
     TEST_CASE();
     memset(&st, 0, sizeof(st));
     st.vouchers_owned[VOUCHER_TAROT_MERCHANT] = true;
-    rng_set_seed("RT18SHP2");
     int c_tm[5] = { 0 };
-    for (int i = 0; i < STAT_DRAWS; i++) c_tm[voucher_roll_shop_item_type(&st, 0.0)]++;
+    shop_draw_types(&st, "RT18SHP2", c_tm);
     TEST_ASSERT_EQ_DBL((double)c_tm[ITEM_TYPE_JOKER] / STAT_DRAWS, 20.0 / 33.6, 0.020);
     TEST_ASSERT_EQ_DBL((double)c_tm[ITEM_TYPE_TAROT] / STAT_DRAWS, 9.6 / 33.6, 0.020);
     TEST_ASSERT_EQ_DBL((double)c_tm[ITEM_TYPE_PLANET] / STAT_DRAWS, 4.0 / 33.6, 0.020);
@@ -187,9 +200,8 @@ static void test_rate_shop_card_types(void)
     // Tarot Tycoon (tarot_rate = 32.0, total = 56.0)
     TEST_CASE();
     st.vouchers_owned[VOUCHER_TAROT_TYCOON] = true;
-    rng_set_seed("RT18SHP3");
     int c_tt[5] = { 0 };
-    for (int i = 0; i < STAT_DRAWS; i++) c_tt[voucher_roll_shop_item_type(&st, 0.0)]++;
+    shop_draw_types(&st, "RT18SHP3", c_tt);
     TEST_ASSERT_EQ_DBL((double)c_tt[ITEM_TYPE_JOKER] / STAT_DRAWS, 20.0 / 56.0, 0.020);
     TEST_ASSERT_EQ_DBL((double)c_tt[ITEM_TYPE_TAROT] / STAT_DRAWS, 32.0 / 56.0, 0.020);
     TEST_ASSERT_EQ_DBL((double)c_tt[ITEM_TYPE_PLANET] / STAT_DRAWS, 4.0 / 56.0, 0.020);
@@ -200,10 +212,8 @@ static void test_rate_shop_card_types(void)
     st.selected_deck = DECK_GHOST;
     st.vouchers_owned[VOUCHER_PLANET_MERCHANT] = true;
     st.vouchers_owned[VOUCHER_MAGIC_TRICK] = true;
-    rng_set_seed("RT18SHP4");
     int c_mix[5] = { 0 };
-    double spec = deck_spectral_rate(&st);
-    for (int i = 0; i < STAT_DRAWS; i++) c_mix[voucher_roll_shop_item_type(&st, spec)]++;
+    shop_draw_types(&st, "RT18SHP4", c_mix);
     TEST_ASSERT_EQ_DBL((double)c_mix[ITEM_TYPE_JOKER] / STAT_DRAWS, 20.0 / 39.6, 0.020);
     TEST_ASSERT_EQ_DBL((double)c_mix[ITEM_TYPE_TAROT] / STAT_DRAWS, 4.0 / 39.6, 0.020);
     TEST_ASSERT_EQ_DBL((double)c_mix[ITEM_TYPE_PLANET] / STAT_DRAWS, 9.6 / 39.6, 0.020);
@@ -213,13 +223,11 @@ static void test_rate_shop_card_types(void)
     // Booster pack category weights (game.lua:664-695 vs src/game.c:407-414; total = 22.42)
     TEST_CASE();
     rates_fresh_run("RT18PACK");
-    rng_set_seed("RT18PACK");
     int c_pack[BOOSTER_PACK_TYPE_COUNT] = { 0 };
     for (int i = 0; i < STAT_DRAWS; i++)
     {
-        int t = 0, sz = 0;
-        game_util_get_new_booster_pack(&t, &sz);
-        if (t >= 0 && t < BOOSTER_PACK_TYPE_COUNT) c_pack[t]++;
+        seedrun_shop_pack(&g_game_state, 0);
+        c_pack[g_game_state.shop.boosters[0].booster.type]++;
     }
     TEST_ASSERT_EQ_DBL((double)c_pack[BOOSTER_PACK_TYPE_STANDARD] / STAT_DRAWS, 6.5 / 22.42, 0.020);
     TEST_ASSERT_EQ_DBL((double)c_pack[BOOSTER_PACK_TYPE_ARCANA] / STAT_DRAWS, 6.5 / 22.42, 0.020);
@@ -278,14 +286,15 @@ static void test_rate_editions(void)
     // Illusion shop playing cards (UI_definitions.lua:772, 786-794: 40% enhanced, 20% edition split 50/35/15)
     TEST_CASE();
     memset(&st, 0, sizeof(st));
-    st.vouchers_owned[VOUCHER_ILLUSION] = true;
-    rng_set_seed("RT18ILL");
+    st.vouchers_owned[VOUCHER_MAGIC_TRICK] = st.vouchers_owned[VOUCHER_ILLUSION] = true;
+    pr_set_seed("RT18ILL");
     int enh = 0, ed_foil = 0, ed_holo = 0, ed_poly = 0, sealed = 0;
-    for (int i = 0; i < STAT_DRAWS; i++)
+    for (int i = 0; i < STAT_DRAWS;)
     {
-        struct Card card;
-        memset(&card, 0, sizeof(card));
-        voucher_illusion_roll_card(&st, &card);
+        const struct Item *item = shop_draw(&st);
+        if (item->type != ITEM_TYPE_CARD) continue;
+        i++;
+        struct Card card = item->info.card;
         if (card.enhancement != CARD_ENHANCEMENT_NONE) enh++;
         if (card.edition == CARD_EDITION_FOIL) ed_foil++;
         else if (card.edition == CARD_EDITION_HOLOGRAPHIC) ed_holo++;
@@ -297,7 +306,7 @@ static void test_rate_editions(void)
     TEST_ASSERT_EQ_DBL((double)ed_foil / STAT_DRAWS, 0.10, 0.015);
     TEST_ASSERT_EQ_DBL((double)ed_holo / STAT_DRAWS, 0.07, 0.015);
     TEST_ASSERT_EQ_DBL((double)ed_poly / STAT_DRAWS, 0.03, 0.010);
-    TEST_ASSERT_EQ_DBL((double)sealed / STAT_DRAWS, 0.20, 0.020);
+    TEST_ASSERT_EQ_INT(sealed, 0);      // 1.0.0n rolls a seal here and never sets it
 }
 
 // ---------------------------------------------------------------------------
@@ -305,18 +314,21 @@ static void test_rate_editions(void)
 //    Enhanced 40% (uniform over 8, Stone included), seal 20% (uniform over 4),
 //    edition poll mod=2*edition_rate, no Negative: Foil 4%, Holo 2.8%, Poly 1.2%.
 // ---------------------------------------------------------------------------
-void game_util_roll_standard_pack_card(int *enhancement, int *edition, int *seal);
-
 static void standard_pack_stats(int rate_voucher, const char *seed, double base, double foil, double holo, double poly)
 {
     rates_fresh_run(seed);
     if (rate_voucher >= 0) g_game_state.vouchers_owned[rate_voucher] = true;
     int enh[CARD_ENHANCEMENT_COUNT] = { 0 }, ed[CARD_EDITION_COUNT] = { 0 }, seal[5] = { 0 };
-    for (int i = 0; i < STAT_DRAWS; i++)
+    g_game_state.shop.opened_booster.type = BOOSTER_PACK_TYPE_STANDARD;
+    g_game_state.shop.opened_booster.size = BOOSTER_PACK_SIZE_JUMBO;
+    for (int i = 0; i < STAT_DRAWS; i += g_game_state.shop.booster_total_items)
     {
-        int e, d, s;
-        game_util_roll_standard_pack_card(&e, &d, &s);
-        enh[e]++; ed[d]++; seal[s]++;
+        seedrun_open_pack(&g_game_state);
+        for (int k = 0; k < g_game_state.shop.booster_total_items; k++)
+        {
+            const struct Card *card = &g_game_state.shop.booster_items[k].info.card;
+            enh[card->enhancement]++; ed[card->edition]++; seal[card->seal]++;
+        }
     }
     // Tolerances (n=10000): enhanced/sealed +/-0.025 (~5 SE), each enhancement/seal kind +/-0.015,
     // editions +/-0.015 base, +/-0.012 foil, +/-0.010 holo, +/-0.008 poly.
@@ -353,14 +365,19 @@ static void test_rate_stickers_per_stake(void)
         TEST_CASE();
         memset(&st, 0, sizeof(st));
         st.selected_stake = stake;
-        rng_set_seed("RT18STK");
+        pr_set_seed("RT18STK");
 
-        int n_et = 0, n_per = 0, n_ren = 0;
-        for (int i = 0; i < STAT_DRAWS; i++)
+        int n_et = 0, n_per = 0, n_ren = 0, can_et = 0, can_per = 0, jokers = 0;
+        while (jokers < STAT_DRAWS)
         {
-            memset(&j, 0, sizeof(j));
-            j.type = JOKER_TYPE_JOKER;
-            stake_roll_joker_stickers(&st, &j);
+            if (shop_draw(&st)->type != ITEM_TYPE_JOKER) continue;
+            j = st.shop.items[0].info.joker;
+            stake_roll_joker_stickers(&st, &j, true);
+            jokers++;
+            can_et += stake_joker_eternal_compat(j.type);
+            can_per += stake_joker_perishable_compat(j.type);
+            TEST_ASSERT(!j.eternal || stake_joker_eternal_compat(j.type));
+            TEST_ASSERT(!j.perishable || (stake_joker_perishable_compat(j.type) && !j.eternal));
             if (j.eternal) n_et++;
             if (j.perishable) n_per++;
             if (j.rental) n_ren++;
@@ -370,45 +387,31 @@ static void test_rate_stickers_per_stake(void)
         // balatro_src/game.lua:2001: enable_eternals_in_shop on Black Stake+
         double exp_et = (stake >= STAKE_BLACK) ? 0.30 : 0.0;
         if (exp_et == 0.0) TEST_ASSERT_EQ_INT(n_et, 0);
-        else TEST_ASSERT_EQ_DBL((double)n_et / STAT_DRAWS, exp_et, 0.020);
+        else TEST_ASSERT_EQ_DBL((double)n_et / can_et, exp_et, 0.020);
         // 1.0.1f: Perishable is the (0.4, 0.7] band on Orange+, Rental is a separate 30% on Gold
         double exp_per = (stake >= STAKE_ORANGE) ? 0.30 : 0.0;
         double exp_ren = (stake >= STAKE_GOLD) ? 0.30 : 0.0;
         if (exp_per == 0.0) TEST_ASSERT_EQ_INT(n_per, 0);
-        else TEST_ASSERT_EQ_DBL((double)n_per / STAT_DRAWS, exp_per, 0.020);
+        else TEST_ASSERT_EQ_DBL((double)n_per / can_per, exp_per, 0.020);
         if (exp_ren == 0.0) TEST_ASSERT_EQ_INT(n_ren, 0);
         else TEST_ASSERT_EQ_DBL((double)n_ren / STAT_DRAWS, exp_ren, 0.020);
     }
 
-    // Compatibility gates on Gold Stake: Gros Michel (no Eternal), Green Joker (Eternal compat)
+    // Buffoon Packs: never Eternal, Perishable still 30%
     TEST_CASE();
     memset(&st, 0, sizeof(st));
     st.selected_stake = STAKE_GOLD;
-    rng_set_seed("RT18STKG");
-    int gm_et = 0, gm_per = 0, gm_ren = 0;
-    int gj_et = 0, gj_per = 0, gj_ren = 0;
+    pr_set_seed("RT18STKG");
+    int pack_per = 0;
     for (int i = 0; i < STAT_DRAWS; i++)
     {
         memset(&j, 0, sizeof(j));
-        j.type = JOKER_TYPE_GROS_MICHEL;
-        stake_roll_joker_stickers(&st, &j);
-        if (j.eternal) gm_et++;
-        if (j.perishable) gm_per++;
-        if (j.rental) gm_ren++;
-
-        memset(&j, 0, sizeof(j));
-        j.type = JOKER_TYPE_GREEN_JOKER;
-        stake_roll_joker_stickers(&st, &j);
-        if (j.eternal) gj_et++;
-        if (j.perishable) gj_per++;
-        if (j.rental) gj_ren++;
+        j.type = JOKER_TYPE_JOKER;
+        stake_roll_joker_stickers(&st, &j, false);
+        TEST_ASSERT(!j.eternal);
+        if (j.perishable) pack_per++;
     }
-    TEST_ASSERT_EQ_INT(gm_et, 0);
-    TEST_ASSERT_EQ_DBL((double)gm_per / STAT_DRAWS, 0.30, 0.020);
-    TEST_ASSERT_EQ_DBL((double)gm_ren / STAT_DRAWS, 0.30, 0.020);
-    TEST_ASSERT_EQ_DBL((double)gj_et / STAT_DRAWS, 0.30, 0.020);
-    TEST_ASSERT_EQ_INT(gj_per, 0);
-    TEST_ASSERT_EQ_DBL((double)gj_ren / STAT_DRAWS, 0.30, 0.020);
+    TEST_ASSERT_EQ_DBL((double)pack_per / STAT_DRAWS, 0.30, 0.020);
 }
 
 // ---------------------------------------------------------------------------
@@ -554,7 +557,7 @@ static void test_rate_lucky_and_wheel_with_oops(void)
 }
 
 // ---------------------------------------------------------------------------
-// 6. 8 Ball "+1 Tarot" popup + safe missing popup regression tests
+// 6. 8 Ball "+1 Planet" popup + safe missing popup regression tests
 // ---------------------------------------------------------------------------
 static bool run_score_capture_popup(const char *expected_text, int expected_type)
 {
@@ -574,34 +577,32 @@ static bool run_score_capture_popup(const char *expected_text, int expected_type
 
 static void test_rates_popups(void)
 {
-    // 8 Ball creates Tarot and raises "+1 Tarot" popup (with 2 Oops! All 6s -> 100% trigger)
+    // 8 Ball (1.0.0n): two played 8s always create a Planet and raise "+1 Planet"
     TEST_CASE();
     rates_fresh_run("RT188B1");
     rates_add_joker(JOKER_TYPE_8_BALL);
-    rates_add_joker(JOKER_TYPE_OOPS_ALL_6S);
-    rates_add_joker(JOKER_TYPE_OOPS_ALL_6S);
     rates_add_hand_card(CARD_RANK_8, CARD_SUIT_HEARTS, CARD_ENHANCEMENT_NONE, true);
-    g_game_state.selected_cards_count = 1;
+    rates_add_hand_card(CARD_RANK_8, CARD_SUIT_CLUBS, CARD_ENHANCEMENT_NONE, true);
+    g_game_state.selected_cards_count = 2;
     g_game_state.consumables.item_count = 0;
-    bool saw_tarot = run_score_capture_popup("+1 Tarot", RT18_POPUP_TAROT);
-    TEST_ASSERT(saw_tarot);
+    bool saw_planet = run_score_capture_popup("+1 Planet", RT18_POPUP_PLANET);
+    TEST_ASSERT(saw_planet);
     TEST_ASSERT_EQ_INT(g_game_state.consumables.item_count, 1);
-    TEST_ASSERT_EQ_INT(g_game_state.consumables.items[0].type, ITEM_TYPE_TAROT);
+    TEST_ASSERT_EQ_INT(g_game_state.consumables.items[0].type, ITEM_TYPE_PLANET);
 
-    // 8 Ball with full consumables creates no Tarot and raises no "+1 Tarot" popup
+    // 8 Ball with full consumables creates no Planet and raises no "+1 Planet" popup
     TEST_CASE();
     rates_fresh_run("RT188B2");
     rates_add_joker(JOKER_TYPE_8_BALL);
-    rates_add_joker(JOKER_TYPE_OOPS_ALL_6S);
-    rates_add_joker(JOKER_TYPE_OOPS_ALL_6S);
     rates_add_hand_card(CARD_RANK_8, CARD_SUIT_SPADES, CARD_ENHANCEMENT_NONE, true);
-    g_game_state.selected_cards_count = 1;
+    rates_add_hand_card(CARD_RANK_8, CARD_SUIT_CLUBS, CARD_ENHANCEMENT_NONE, true);
+    g_game_state.selected_cards_count = 2;
     g_game_state.consumable_slots = 1;
     g_game_state.consumables.item_count = 1;
     g_game_state.consumables.items[0].type = ITEM_TYPE_TAROT;
     g_game_state.consumables.items[0].tarot.edition = CARD_EDITION_BASE;
-    bool saw_tarot_full = run_score_capture_popup("+1 Tarot", RT18_POPUP_TAROT);
-    TEST_ASSERT(!saw_tarot_full);
+    bool saw_planet_full = run_score_capture_popup("+1 Planet", RT18_POPUP_PLANET);
+    TEST_ASSERT(!saw_planet_full);
     TEST_ASSERT_EQ_INT(g_game_state.consumables.item_count, 1);
 
     // Space Joker raises "Level Up!" (with 2 Oops! All 6s -> 100%)

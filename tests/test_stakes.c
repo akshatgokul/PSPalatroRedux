@@ -5,6 +5,7 @@
 #include "../src/core/spectral.h"
 #include "../src/core/blinds.h"
 #include "../src/core/rng.h"
+#include "../src/core/seedrun.h"
 
 static struct GameState st_gs;
 
@@ -19,6 +20,16 @@ static void st_reset(int stake)
     st_gs.joker_slots = 5;
     st_gs.base_hand_size = 8;
     stake_apply_to_run(&st_gs);
+}
+
+// The next joker the shop offers, with its stickers.
+static struct Joker shop_joker(void)
+{
+    st_gs.shop.total_items = 1;
+    do seedrun_shop_item(&st_gs, 0); while (st_gs.shop.items[0].type != ITEM_TYPE_JOKER);
+    struct Joker j = st_gs.shop.items[0].info.joker;
+    stake_roll_joker_stickers(&st_gs, &j, true);
+    return j;
 }
 
 int test_stakes(void)
@@ -110,78 +121,64 @@ int test_stakes(void)
         st_reset(STAKE_GREEN);
         for (int i = 0; i < 200; i++)
         {
-            struct Joker j;
-            memset(&j, 0, sizeof(j));
-            j.type = JOKER_TYPE_JOKER;
-            stake_roll_joker_stickers(&st_gs, &j);
+            struct Joker j = shop_joker();
             TEST_ASSERT(!j.eternal && !j.perishable && !j.rental);
         }
 
         // Black Stake: ~30% Eternal, 0% Perishable, 0% Rental
         st_reset(STAKE_BLACK);
-        int et = 0, pe = 0, re = 0;
+        int et = 0, pe = 0, re = 0, et_n = 0, pe_n = 0;     // _n: jokers that can have the sticker
         for (int i = 0; i < 4000; i++)
         {
-            struct Joker j;
-            memset(&j, 0, sizeof(j));
-            j.type = JOKER_TYPE_JOKER;
-            stake_roll_joker_stickers(&st_gs, &j);
+            struct Joker j = shop_joker();
+            et_n += stake_joker_eternal_compat(j.type);
+            pe_n += stake_joker_perishable_compat(j.type);
             if (j.eternal) et++;
             if (j.perishable) pe++;
             if (j.rental) re++;
         }
-        TEST_ASSERT_EQ_DBL(et / 4000.0, 0.30, 0.03);
+        TEST_ASSERT_EQ_DBL((double)et / et_n, 0.30, 0.03);
         TEST_ASSERT_EQ_INT(pe, 0);
         TEST_ASSERT_EQ_INT(re, 0);
 
         // Orange Stake (Update 1.0.1f): ~30% Eternal, ~30% Perishable, 0% Rental
         st_reset(STAKE_ORANGE);
-        et = pe = re = 0;
+        et = pe = re = et_n = pe_n = 0;
         for (int i = 0; i < 4000; i++)
         {
-            struct Joker j;
-            memset(&j, 0, sizeof(j));
-            j.type = JOKER_TYPE_JOKER;
-            stake_roll_joker_stickers(&st_gs, &j);
+            struct Joker j = shop_joker();
+            et_n += stake_joker_eternal_compat(j.type);
+            pe_n += stake_joker_perishable_compat(j.type);
             if (j.eternal) et++;
             if (j.perishable) pe++;
             if (j.rental) re++;
         }
-        TEST_ASSERT_EQ_DBL(et / 4000.0, 0.30, 0.03);
-        TEST_ASSERT_EQ_DBL(pe / 4000.0, 0.30, 0.03); // Update 1.0.1f: 30% Perishable
+        TEST_ASSERT_EQ_DBL((double)et / et_n, 0.30, 0.03);
+        TEST_ASSERT_EQ_DBL((double)pe / pe_n, 0.30, 0.03); // Update 1.0.1f: 30% Perishable
         TEST_ASSERT_EQ_INT(re, 0);
 
         // Gold Stake (Update 1.0.1f): ~30% Eternal, ~30% Perishable, ~30% Rental
         st_reset(STAKE_GOLD);
-        et = pe = re = 0;
+        et = pe = re = et_n = pe_n = 0;
         for (int i = 0; i < 5000; i++)
         {
-            struct Joker j;
-            memset(&j, 0, sizeof(j));
-            j.type = JOKER_TYPE_JOKER;
-            stake_roll_joker_stickers(&st_gs, &j);
+            struct Joker j = shop_joker();
+            et_n += stake_joker_eternal_compat(j.type);
+            pe_n += stake_joker_perishable_compat(j.type);
             if (j.eternal) et++;
             if (j.perishable) pe++;
             if (j.rental) re++;
         }
-        TEST_ASSERT_EQ_DBL(et / 5000.0, 0.30, 0.03);
-        TEST_ASSERT_EQ_DBL(pe / 5000.0, 0.30, 0.03); // Update 1.0.1f
+        TEST_ASSERT_EQ_DBL((double)et / et_n, 0.30, 0.03);
+        TEST_ASSERT_EQ_DBL((double)pe / pe_n, 0.30, 0.03); // Update 1.0.1f
         TEST_ASSERT_EQ_DBL(re / 5000.0, 0.30, 0.03); // Update 1.0.1f: 30% Rental
 
         // Incompatible jokers never get Eternal / Perishable
-        for (int i = 0; i < 500; i++)
+        for (int i = 0; i < 2000; i++)
         {
-            struct Joker g;
-            memset(&g, 0, sizeof(g));
-            g.type = JOKER_TYPE_GROS_MICHEL;
-            stake_roll_joker_stickers(&st_gs, &g);
-            TEST_ASSERT(!g.eternal);
-
-            struct Joker m;
-            memset(&m, 0, sizeof(m));
-            m.type = JOKER_TYPE_GREEN_JOKER;
-            stake_roll_joker_stickers(&st_gs, &m);
-            TEST_ASSERT(!m.perishable);
+            struct Joker g = shop_joker();
+            TEST_ASSERT(!g.eternal || stake_joker_eternal_compat(g.type));
+            TEST_ASSERT(!g.perishable || stake_joker_perishable_compat(g.type));
         }
     }
 

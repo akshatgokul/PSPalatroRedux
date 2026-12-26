@@ -107,11 +107,12 @@ void flow_seed_backspace(char *seed)
 
 void flow_seed_random(uint32_t entropy, char *out)
 {
+    static const char RANDOM_CHARS[] = "123456789ABCDEFGHIJKLMNPQRSTUVWXYZ";    // random_string: no 0 and no O
     uint32_t x = entropy;
     for (int i = 0; i < FLOW_SEED_MAX; i++)
     {
         x = x * 1664525u + 1013904223u;
-        out[i] = FLOW_SEED_CHARS[(x >> 16) % FLOW_SEED_CHAR_COUNT];
+        out[i] = RANDOM_CHARS[(x >> 16) % (sizeof(RANDOM_CHARS) - 1)];
     }
     out[FLOW_SEED_MAX] = '\0';
 }

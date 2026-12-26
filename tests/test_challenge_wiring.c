@@ -7,6 +7,9 @@
 #include "../src/core/blinds.h"
 #include "../src/core/tags.h"
 
+void game_shop_set_singles(void);
+void game_shop_set_boosters(void);
+
 static int idx(const char *id)
 {
     for (int i = 0; i < CHALLENGE_COUNT; i++)
@@ -116,15 +119,28 @@ static void t_bans(void)
             TEST_ASSERT(!challenge_is_banned(ch, CH_BAN_JOKER, game_util_get_new_joker_type(none, 0, false)));
             TEST_ASSERT(!challenge_is_banned(ch, CH_BAN_TAROT, game_util_get_new_tarot_type(none, 0)));
             TEST_ASSERT(!challenge_is_banned(ch, CH_BAN_SPECTRAL, spectral_pick_type(none, 0)));
-            TEST_ASSERT(!challenge_is_banned(ch, CH_BAN_TAG, tag_pick_next(1 + n % 8)));
-            int v = voucher_pick_next(&g_game_state, NULL, 0);
-            TEST_ASSERT(v < 0 || !challenge_is_banned(ch, CH_BAN_VOUCHER, v));
             bool used[GAME_BLIND_TYPE_COUNT] = { false };
             TEST_ASSERT(!challenge_is_banned(ch, CH_BAN_BLIND, blind_pick_boss(used, 1 + n % 8, g_blind_types)));
-            int bt, bs;
-            game_util_get_new_booster_pack(&bt, &bs);
-            TEST_ASSERT(!challenge_is_banned(ch, CH_BAN_BOOSTER, bt));
-            if (ch->no_shop_jokers) TEST_ASSERT(voucher_roll_shop_item_type(&g_game_state, 2.0) != ITEM_TYPE_JOKER);
+
+            // the run flow
+            g_game_state.ante = 1 + n % 8;
+            seedrun_roll_blind_tags(&g_game_state);
+            for (int b = 0; b < 2; b++) TEST_ASSERT(!challenge_is_banned(ch, CH_BAN_TAG, g_game_state.blind_tags[b].type));
+            int v = seedrun_next_voucher(&g_game_state, false);
+            TEST_ASSERT(v < 0 || !challenge_is_banned(ch, CH_BAN_VOUCHER, v));
+            TEST_ASSERT(!challenge_is_banned(ch, CH_BAN_BLIND, seedrun_get_new_boss(&g_game_state)));
+            game_shop_set_boosters();
+            for (int b = 0; b < g_game_state.shop.total_boosters; b++)
+                TEST_ASSERT(!challenge_is_banned(ch, CH_BAN_BOOSTER, g_game_state.shop.boosters[b].booster.type));
+            game_shop_set_singles();
+            for (int i = 0; i < g_game_state.shop.total_items; i++)
+            {
+                const struct Item *item = &g_game_state.shop.items[i];
+                if (!item->available) continue;
+                if (ch->no_shop_jokers) TEST_ASSERT(item->type != ITEM_TYPE_JOKER);
+                if (item->type == ITEM_TYPE_JOKER) TEST_ASSERT(!challenge_is_banned(ch, CH_BAN_JOKER, item->info.joker.type));
+                if (item->type == ITEM_TYPE_TAROT) TEST_ASSERT(!challenge_is_banned(ch, CH_BAN_TAROT, item->info.tarot.type));
+            }
         }
     }
 }

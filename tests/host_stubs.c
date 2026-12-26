@@ -34,9 +34,12 @@ bool save_utility_save_profile(const struct Profile *profile)
     return profile_save(profile, PROFILE_FILE_NAME);
 }
 
+bool g_host_skip_run_saves = false;     // test_seedparity.c: 24000 checkpoint files take over a minute
+
 bool save_utility_save_run(const struct GameState *state, const struct Profile *profile)
 {
     (void)profile;
+    if (g_host_skip_run_saves) return true;
     return save_game_state_to_file(state, SAVE_FILE_NAME);
 }
 

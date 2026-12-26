@@ -38,6 +38,7 @@ int test_texcache(void);
 int test_challenges(void);
 int test_challenge_wiring(void);
 int test_challenge_rules(void);
+int test_seedparity(void);
 
 static const struct
 {
@@ -72,6 +73,7 @@ static const struct
     { "challenges", test_challenges },
     { "challenge_wiring", test_challenge_wiring },
     { "challenge_rules", test_challenge_rules },
+    { "seedparity", test_seedparity },
 };
 
 int main(int argc, char **argv)

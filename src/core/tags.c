@@ -2,9 +2,8 @@
 
 // core/tags.c — Blind skipping and all 24 vanilla Balatro Tags.
 
-#include "rng.h"
 #include "decks.h"
-#include "blinds.h"
+#include "seedrun.h"
 #include "vouchers.h"
 
 const struct TagDef g_tag_defs[TAG_TYPE_COUNT] = {
@@ -76,23 +75,6 @@ static void tag_level_up_poker_hand(struct GameState *state, int poker_hand, int
     state->poker_hand_level[poker_hand] += levels;
 }
 
-static int tag_pick_orbital_hand(const struct GameState *state)
-{
-    int pool[GAME_POKER_HAND_COUNT];
-    int count = 0;
-
-    for (int h = GAME_POKER_HAND_HIGH_CARD; h < GAME_POKER_HAND_COUNT; h++)
-    {
-        if (h == GAME_POKER_HAND_FLUSH_FIVE && !state->flush_five_enabled) continue;
-        if (h == GAME_POKER_HAND_FLUSH_HOUSE && !state->flush_house_enabled) continue;
-        if (h == GAME_POKER_HAND_FIVE_OF_A_KIND && !state->five_of_a_kind_enabled) continue;
-        pool[count++] = h;
-    }
-
-    if (count == 0) return GAME_POKER_HAND_HIGH_CARD;
-    return pool[rng_range(RNG_STREAM_TAG, 0, count - 1)];
-}
-
 static void tag_sync_double_count(struct GameState *state)
 {
     int doubles = 0;
@@ -130,7 +112,6 @@ void tag_init_run(struct GameState *state)
     state->temp_hand_size_bonus = 0;
     state->shop_d6_active = false;
     state->pending_tag_pack_count = 0;
-    tag_roll_ante_blind_tags(state);
 }
 
 bool tag_can_appear(int type, int ante)
@@ -139,39 +120,12 @@ bool tag_can_appear(int type, int ante)
     return ante >= g_tag_defs[type].min_ante && !challenge_is_banned(challenge_active(), CH_BAN_TAG, type);
 }
 
-int tag_pick_next(int ante)
-{
-    int pool[TAG_TYPE_COUNT];
-    int count = 0;
-
-    for (int i = 0; i < TAG_TYPE_COUNT; i++)
-    {
-        if (tag_can_appear(i, ante))
-        {
-            pool[count++] = i;
-        }
-    }
-
-    if (count == 0) return TAG_ECONOMY;
-    return pool[rng_range(RNG_STREAM_TAG, 0, count - 1)];
-}
-
-void tag_roll_ante_blind_tags(struct GameState *state)
-{
-    for (int i = 0; i < 2; i++)
-    {
-        int t = tag_pick_next(state->ante);
-        state->blind_tags[i].type = t;
-        state->blind_tags[i].orbital_hand = (t == TAG_ORBITAL) ? tag_pick_orbital_hand(state) : GAME_POKER_HAND_NONE;
-    }
-}
-
 void tag_add(struct GameState *state, int type, int orbital_hand)
 {
     if (type < 0 || type >= TAG_TYPE_COUNT) return;
     if (type == TAG_ORBITAL && orbital_hand <= GAME_POKER_HAND_NONE)
     {
-        orbital_hand = tag_pick_orbital_hand(state);
+        orbital_hand = seedrun_visible_hand(state, "orbital");
     }
 
     int extra_copies = 0;
@@ -253,7 +207,7 @@ void tag_resolve_immediate(struct GameState *state,
                 int hand = tag.orbital_hand;
                 if (hand <= GAME_POKER_HAND_NONE || hand >= GAME_POKER_HAND_COUNT)
                 {
-                    hand = tag_pick_orbital_hand(state);
+                    hand = seedrun_visible_hand(state, "orbital");
                 }
                 tag_level_up_poker_hand(state, hand, TAG_ORBITAL_LEVELS);
                 local.orbital_upgrades++;
@@ -268,13 +222,7 @@ void tag_resolve_immediate(struct GameState *state,
             {
                 if (blind_types != NULL)
                 {
-                    int prev_boss = state->current_blinds[2].type;
-                    int new_boss = blind_pick_boss(state->blind_state.boss_used, state->ante, blind_types);
-                    if (new_boss == prev_boss)
-                    {
-                        new_boss = blind_pick_boss(state->blind_state.boss_used, state->ante, blind_types);
-                    }
-                    state->current_blinds[2] = blind_types[new_boss];
+                    state->current_blinds[2] = blind_types[seedrun_get_new_boss(state)];
                 }
                 local.boss_rerolls++;
                 break;
@@ -441,51 +389,6 @@ void tag_on_shop_start(struct GameState *state)
             i++;
         }
     }
-}
-
-int tag_consume_store_joker_create(struct GameState *state)
-{
-    for (int i = 0; i < state->active_tag_count; i++)
-    {
-        if (state->active_tags[i].type == TAG_UNCOMMON)
-        {
-            tag_remove_at(state, i);
-            return JOKER_RARITY_UNCOMMON;
-        }
-        if (state->active_tags[i].type == TAG_RARE)
-        {
-            tag_remove_at(state, i);
-            return JOKER_RARITY_RARE;
-        }
-    }
-    return -1;
-}
-
-bool tag_consume_store_joker_modify(struct GameState *state, struct Joker *joker, bool *free_override)
-{
-    if (joker->edition != CARD_EDITION_BASE) return false;
-
-    for (int i = 0; i < state->active_tag_count; i++)
-    {
-        int new_ed = -1;
-        switch (state->active_tags[i].type)
-        {
-            case TAG_FOIL:        new_ed = CARD_EDITION_FOIL;        break;
-            case TAG_HOLOGRAPHIC: new_ed = CARD_EDITION_HOLOGRAPHIC; break;
-            case TAG_POLYCHROME:  new_ed = CARD_EDITION_POLYCHROME;  break;
-            case TAG_NEGATIVE:    new_ed = CARD_EDITION_NEGATIVE;    break;
-            default: break;
-        }
-        if (new_ed >= 0)
-        {
-            joker->edition = (uint8_t)new_ed;
-            if (free_override != NULL) *free_override = true;
-            tag_remove_at(state, i);
-            return true;
-        }
-    }
-
-    return false;
 }
 
 bool tag_on_shop_final_pass(struct GameState *state)

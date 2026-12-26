@@ -35,6 +35,52 @@ bool joker_in_shop_pool(const struct GameState *state, int joker_type, bool gros
 // Number of cards in the full deck with `enhancement` (Steel Joker, Stone Joker).
 int joker_count_enhanced(const struct CardReferences *deck, int enhancement);
 
+// ---------- Seeded draws (core/ljrng.h; keys and order of balatro_src 1.0.0n) ----------
+//
+// pseudorandom_element sorts its candidates by sort_id (creation order) before picking.
+// Playing cards: the order inside all_cards. Jokers and consumables: the slot order.
+// shortcut: struct Joker / ConsumableItem have no sort_id, so picks differ from the game once the
+// player has reordered them; add the field to state.h + save.c and sort in joker_pick_slot().
+
+// pseudorandom(key) < G.GAME.probabilities.normal / odds. `oops_count` = active Oops! All 6s.
+bool joker_chance(const char *key, int oops_count, double odds);
+
+// pseudorandom_element over joker / consumable slots listed in `slots`.
+int joker_pick_slot(const char *key, const int slots[], int count);
+
+// The cards of `refs` in sort_id order, optionally without Stone cards. Returns how many.
+int joker_sorted_cards(const struct CardReferences *refs, bool skip_stone, struct Card *out[MAX_CARDS]);
+
+// pseudorandom_element(G.P_CARDS, pseudoseed(key)): sets rank and suit.
+void joker_draw_front(const char *key, struct Card *card);
+
+// G.GAME.round_resets.ante: the port raises `ante` only after the shop that follows a Boss Blind.
+int joker_run_ante(const struct GameState *state);
+
+// create_card(set, ..., append) for a Tarot, Planet or Spectral outside shop and packs.
+// `in_use`: type of the same set that is being used right now (it still blocks its own copy), or -1.
+int joker_draw_consumable(const struct GameState *state, enum ItemType set, const char *append, int in_use);
+
+// create_card('Joker', ..., append): type, edition and To Do List hand (param1).
+// `rarity` is JOKER_RARITY_*, or -1 to roll it. The caller adds it with game_add_joker().
+struct Joker joker_draw_new(const struct GameState *state, int rarity, const char *append);
+
+// To Do List: a visible poker hand other than `exclude` (GAME_POKER_HAND_NONE = any).
+int joker_draw_to_do(const struct GameState *state, int exclude);
+
+// Madness: the slot to destroy, or -1.
+int joker_madness_pick(const struct Jokers *jokers, int self);
+
+// The Idol / Mail-In Rebate / Ancient Joker / Castle targets belong to the round, not to the joker:
+// they are drawn after every won round whether or not the joker is owned.
+struct JokerRoundTargets
+{
+    uint8_t idol_rank, idol_suit, mail_rank, ancient_suit, castle_suit;
+};
+extern struct JokerRoundTargets g_joker_round_targets;
+void joker_draw_round_targets(const struct CardReferences *deck, int ante);
+void joker_apply_round_targets(struct Joker *joker);
+
 // ---------- Suit / hand / scoring predicates ----------
 
 // Card:is_suit with flush_calc = true (Stone never matches, Wild always does,
@@ -176,7 +222,7 @@ bool joker_on_round_won(struct Joker *joker, bool boss_defeated);
 // Erosion: +4 Mult per card the full deck is below its starting size.
 int joker_erosion_mult(int starting_deck_size, int deck_count);
 
-// Castle: the suit of a random non-Stone card in the deck (Spades if there is none).
+// Castle: the suit of this round (g_joker_round_targets).
 int joker_castle_pick_suit(const struct CardReferences *deck);
 
 // ---------- Invisible Joker, Fortune Teller, Mail-In Rebate (balatro_src 1.0.0n) ----------

@@ -5,7 +5,7 @@
 #include "rng.h"
 #include "decks.h"
 #include "shop.h"
-#include "blinds.h"
+#include "seedrun.h"
 
 const struct VoucherDef g_voucher_defs[VOUCHER_TYPE_COUNT] = {
     { VOUCHER_OVERSTOCK,       "Overstock",       1, -1,                      10, 0, 0, { "#5+1#- card slot", "available in shop", NULL, NULL } },
@@ -56,7 +56,7 @@ void voucher_init_run(struct GameState *state)
         state->shop.vouchers[i].available = false;
         state->shop.vouchers[i].type = -1;
     }
-    state->current_ante_voucher = voucher_pick_next(state, NULL, 0);
+    state->current_ante_voucher = -1;
 }
 
 bool voucher_is_owned(const struct GameState *state, int type)
@@ -75,34 +75,6 @@ bool voucher_can_appear(const struct GameState *state, int type)
     if (prereq >= 0 && !state->vouchers_owned[prereq]) return false;
 
     return true;
-}
-
-int voucher_pick_next(const struct GameState *state, const int *excluded, int excluded_count)
-{
-    int pool[VOUCHER_TYPE_COUNT];
-    int pool_count = 0;
-
-    for (int i = 0; i < VOUCHER_TYPE_COUNT; i++)
-    {
-        if (!voucher_can_appear(state, i)) continue;
-
-        bool skip = false;
-        for (int j = 0; j < excluded_count; j++)
-        {
-            if (excluded[j] == i)
-            {
-                skip = true;
-                break;
-            }
-        }
-        if (!skip)
-        {
-            pool[pool_count++] = i;
-        }
-    }
-
-    if (pool_count == 0) return -1;
-    return pool[rng_range(RNG_STREAM_VOUCHER, 0, pool_count - 1)];
 }
 
 void voucher_shop_enter(struct GameState *state)
@@ -128,17 +100,7 @@ int voucher_add_extra_to_shop(struct GameState *state)
 {
     if (state->shop.total_vouchers >= MAX_SHOP_VOUCHERS) return -1;
 
-    int excluded[MAX_SHOP_VOUCHERS];
-    int excluded_count = 0;
-    for (int i = 0; i < state->shop.total_vouchers; i++)
-    {
-        if (state->shop.vouchers[i].available && state->shop.vouchers[i].type >= 0)
-        {
-            excluded[excluded_count++] = state->shop.vouchers[i].type;
-        }
-    }
-
-    int picked = voucher_pick_next(state, excluded, excluded_count);
+    int picked = seedrun_next_voucher(state, true);
     if (picked < 0) return -1;
 
     int slot = state->shop.total_vouchers++;
@@ -151,7 +113,6 @@ int voucher_add_extra_to_shop(struct GameState *state)
 void voucher_on_new_ante(struct GameState *state)
 {
     state->boss_rerolled_this_ante = false;
-    state->current_ante_voucher = voucher_pick_next(state, NULL, 0);
 }
 
 int voucher_buy_price(const struct GameState *state)
@@ -204,12 +165,12 @@ bool voucher_redeem(struct GameState *state, int type)
             break;
 
         case VOUCHER_HIEROGLYPH:
-            state->ante = MAX(0, state->ante - 1);
+            state->ante -= 1;
             state->total_hands = MAX(1, state->total_hands - 1);
             break;
 
         case VOUCHER_PETROGLYPH:
-            state->ante = MAX(0, state->ante - 1);
+            state->ante -= 1;
             state->total_discards = MAX(0, state->total_discards - 1);
             break;
 
@@ -307,6 +268,7 @@ double voucher_playing_card_rate(const struct GameState *state)
     return 0.0;
 }
 
+// Not used by the game (core/seedrun.c rolls the shop): tools/audit_data.py checks the weights in here.
 enum ItemType voucher_roll_shop_item_type(const struct GameState *state, double spectral_rate)
 {
     double joker_rate = challenge_shop_jokers_enabled(challenge_active()) ? 20.0 : 0.0;
@@ -334,38 +296,6 @@ int voucher_shop_card_buy_price(const struct GameState *state, const struct Card
     return shop_apply_discount(base, voucher_discount_percent(state));
 }
 
-void voucher_illusion_roll_card(const struct GameState *state, struct Card *card)
-{
-    if (!voucher_is_owned(state, VOUCHER_ILLUSION)) return;
-
-    // 40% chance for a random enhancement (vanilla: pseudorandom > 0.6)
-    if (rng_double(RNG_STREAM_OTHER, 0.0, 1.0) > 0.6)
-    {
-        card->enhancement = (uint8_t)rng_range(RNG_STREAM_OTHER, 1, CARD_ENHANCEMENT_COUNT - 1);
-    }
-
-    // 20% chance for Foil / Holographic / Polychrome (vanilla: 50% / 35% / 15%)
-    if (rng_double(RNG_STREAM_EDITION, 0.0, 1.0) > 0.8)
-    {
-        double e = rng_double(RNG_STREAM_EDITION, 0.0, 1.0);
-        if (e < 0.15) card->edition = CARD_EDITION_POLYCHROME;
-        else if (e < 0.50) card->edition = CARD_EDITION_HOLOGRAPHIC;
-        else card->edition = CARD_EDITION_FOIL;
-    }
-
-    // 20% chance for a random Seal (per Illusion card text & brief specification)
-    if (rng_double(RNG_STREAM_OTHER, 0.0, 1.0) > 0.8)
-    {
-        card->seal = (uint8_t)rng_range(RNG_STREAM_OTHER, CARD_SEAL_GOLD, CARD_SEAL_PURPLE);
-    }
-}
-
-bool voucher_omen_globe_roll(const struct GameState *state)
-{
-    if (!voucher_is_owned(state, VOUCHER_OMEN_GLOBE)) return false;
-    return rng_double(RNG_STREAM_BOOSTER, 0.0, 1.0) > 0.8;
-}
-
 static int voucher_poker_hand_to_planet(int poker_hand)
 {
     switch (poker_hand)
@@ -384,33 +314,6 @@ static int voucher_poker_hand_to_planet(int poker_hand)
         case GAME_POKER_HAND_FLUSH_FIVE:      return PLANET_TYPE_ERIS;
         default:                              return -1;
     }
-}
-
-int voucher_telescope_planet(const struct GameState *state)
-{
-    if (!voucher_is_owned(state, VOUCHER_TELESCOPE)) return -1;
-
-    // Vanilla card.lua:1686-1699: iterate from highest hand (Flush Five) down to High Card,
-    // strict `>` so ties break toward the higher-ranked poker hand.
-    int best_hand = GAME_POKER_HAND_NONE;
-    int best_played = 0;
-
-    for (int h = GAME_POKER_HAND_COUNT - 1; h >= GAME_POKER_HAND_HIGH_CARD; h--)
-    {
-        if (h == GAME_POKER_HAND_FLUSH_FIVE && !state->flush_five_enabled) continue;
-        if (h == GAME_POKER_HAND_FLUSH_HOUSE && !state->flush_house_enabled) continue;
-        if (h == GAME_POKER_HAND_FIVE_OF_A_KIND && !state->five_of_a_kind_enabled) continue;
-
-        int played = state->stats.poker_hands_played[h];
-        if (played > best_played)
-        {
-            best_played = played;
-            best_hand = h;
-        }
-    }
-
-    if (best_hand == GAME_POKER_HAND_NONE) return -1;
-    return voucher_poker_hand_to_planet(best_hand);
 }
 
 bool voucher_observatory_matches(const struct GameState *state, int consumable_idx, int poker_hand)
@@ -449,13 +352,6 @@ bool voucher_reroll_boss(struct GameState *state, const struct BlindType blind_t
     state->wealth -= VOUCHER_BOSS_REROLL_COST;
     state->boss_rerolled_this_ante = true;
 
-    int prev_boss = state->current_blinds[2].type;
-    int new_boss = blind_pick_boss(state->blind_state.boss_used, state->ante, blind_types);
-    // Avoid rolling the exact same boss if another was picked after pool reset
-    if (new_boss == prev_boss)
-    {
-        new_boss = blind_pick_boss(state->blind_state.boss_used, state->ante, blind_types);
-    }
-    state->current_blinds[2] = blind_types[new_boss];
+    state->current_blinds[2] = blind_types[seedrun_get_new_boss(state)];
     return true;
 }

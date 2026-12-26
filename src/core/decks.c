@@ -3,7 +3,6 @@
 // core/decks.c — all 15 vanilla Balatro Decks.
 
 #include <math.h>
-#include "rng.h"
 #include "vouchers.h"
 #include "tags.h"
 
@@ -54,66 +53,6 @@ static void deck_add_spectral_consumable(struct GameState *state, int spectral_t
 int deck_starting_size(int deck_type)
 {
     return deck_type == DECK_ABANDONED ? 40 : 52;
-}
-
-void deck_build_full_deck(struct GameState *state)
-{
-    int card_count = 0;
-    int deck = state->selected_deck;
-
-    if (deck == DECK_ERRATIC)
-    {
-        for (int i = 0; i < 52; i++)
-        {
-            struct Card *c = &state->all_cards.cards[card_count];
-            memset(c, 0, sizeof(*c));
-            c->rank = (uint8_t)rng_range(RNG_STREAM_DECK, 0, CARD_RANK_COUNT - 1);
-            c->suit = (uint8_t)rng_range(RNG_STREAM_DECK, 0, 3);
-            c->enhancement = CARD_ENHANCEMENT_NONE;
-            c->edition = CARD_EDITION_BASE;
-            c->seal = CARD_SEAL_NONE;
-            c->draw.alpha = 1.0f;
-            c->draw.scale = 1.0f;
-            state->full_deck.cards[card_count] = c;
-            card_count++;
-        }
-    }
-    else
-    {
-        for (int suit = 0; suit < 4; suit++)
-        {
-            int effective_suit = suit;
-            if (deck == DECK_CHECKERED)
-            {
-                if (suit == CARD_SUIT_CLUBS) effective_suit = CARD_SUIT_SPADES;
-                else if (suit == CARD_SUIT_DIAMONDS) effective_suit = CARD_SUIT_HEARTS;
-            }
-
-            for (int rank = 0; rank < CARD_RANK_COUNT; rank++)
-            {
-                if (deck == DECK_ABANDONED &&
-                    (rank == CARD_RANK_JACK || rank == CARD_RANK_QUEEN || rank == CARD_RANK_KING))
-                {
-                    continue;
-                }
-
-                struct Card *c = &state->all_cards.cards[card_count];
-                memset(c, 0, sizeof(*c));
-                c->rank = (uint8_t)rank;
-                c->suit = (uint8_t)effective_suit;
-                c->enhancement = CARD_ENHANCEMENT_NONE;
-                c->edition = CARD_EDITION_BASE;
-                c->seal = CARD_SEAL_NONE;
-                c->draw.alpha = 1.0f;
-                c->draw.scale = 1.0f;
-                state->full_deck.cards[card_count] = c;
-                card_count++;
-            }
-        }
-    }
-
-    state->all_cards.card_count = (uint16_t)card_count;
-    state->full_deck.card_count = (uint16_t)card_count;
 }
 
 static const struct ChallengeDef *s_active_challenge;
@@ -204,12 +143,6 @@ void deck_apply_to_run(struct GameState *state)
         case DECK_ERRATIC:
         default:
             break;
-    }
-
-    // If a starting deck voucher collided with the pre-rolled Ante 1 voucher, re-roll it
-    if (state->current_ante_voucher < 0 || !voucher_can_appear(state, state->current_ante_voucher))
-    {
-        state->current_ante_voucher = voucher_pick_next(state, NULL, 0);
     }
 }
 

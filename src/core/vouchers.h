@@ -56,7 +56,7 @@ struct VoucherDef
 
 extern const struct VoucherDef g_voucher_defs[VOUCHER_TYPE_COUNT];
 
-// Initialize voucher state at the start of a new run and roll Ante 1's voucher.
+// Initialize voucher state at the start of a new run. seedrun_start draws Ante 1's voucher.
 void voucher_init_run(struct GameState *state);
 
 // Query ownership.
@@ -64,10 +64,6 @@ bool voucher_is_owned(const struct GameState *state, int type);
 
 // True if `type` is eligible to appear in the pool (not owned; if Tier 2, Tier 1 owned).
 bool voucher_can_appear(const struct GameState *state, int type);
-
-// Roll a random eligible voucher from RNG_STREAM_VOUCHER, skipping `excluded`.
-// Returns -1 if no eligible vouchers remain.
-int voucher_pick_next(const struct GameState *state, const int *excluded, int excluded_count);
 
 // Populate `state->shop.vouchers[]` when entering a shop.
 // Preserves `state->current_ante_voucher` across shops in the same ante until bought.
@@ -77,7 +73,7 @@ void voucher_shop_enter(struct GameState *state);
 // Returns the added slot index, or -1 if full or no eligible vouchers remain.
 int voucher_add_extra_to_shop(struct GameState *state);
 
-// Advance to a new ante: reset boss_rerolled_this_ante and roll a new ante voucher.
+// Advance to a new ante: reset boss_rerolled_this_ante. The voucher was drawn when the boss was beaten.
 void voucher_on_new_ante(struct GameState *state);
 
 // Current buy price of any voucher (base $10 with Clearance Sale / Liquidation discount).
@@ -118,17 +114,6 @@ enum ItemType voucher_roll_shop_item_type(const struct GameState *state, double 
 // Playing card buy price in shop ($1 + edition surcharge, discounted).
 int voucher_shop_card_buy_price(const struct GameState *state, const struct Card *card);
 
-// Apply Illusion voucher modifiers to a newly created shop playing card.
-void voucher_illusion_roll_card(const struct GameState *state, struct Card *card);
-
-// Omen Globe: 20% chance for a card in an Arcana Pack to be a Spectral card.
-bool voucher_omen_globe_roll(const struct GameState *state);
-
-// Telescope: returns the Planet type matching the player's most-played visible poker hand
-// (tie-breaking from highest hand rank down, matching vanilla), or -1 if Telescope not owned
-// or no poker hand has been played yet.
-int voucher_telescope_planet(const struct GameState *state);
-
 // Observatory: returns true if the held consumable at `consumable_idx` triggers Observatory
 // (Observatory owned, consumable is a Planet matching `poker_hand`). Gives X1.5 Mult (150).
 bool voucher_observatory_matches(const struct GameState *state, int consumable_idx, int poker_hand);
@@ -137,5 +122,5 @@ bool voucher_observatory_matches(const struct GameState *state, int consumable_i
 bool voucher_can_reroll_boss(const struct GameState *state, bool has_credit_card);
 
 // Reroll the current ante's Boss Blind (charges $10, marks boss_rerolled_this_ante,
-// picks a different eligible boss blind). Returns true on success.
+// draws the next boss). Returns true on success.
 bool voucher_reroll_boss(struct GameState *state, const struct BlindType blind_types[GAME_BLIND_TYPE_COUNT], bool has_credit_card);
