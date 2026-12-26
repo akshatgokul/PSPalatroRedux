@@ -34,46 +34,46 @@ int test_jokers_extra(void)
 {
     g_test_failures = 0;
 
-    // --- 1. Cost & Rarity vs Update 1.0.1f (balatrowiki.org/w/Update_1.0.1f) ---
+    // --- 1. Cost as in Update 1.0.1f (balatrowiki.org/w/Update_1.0.1f), rarity as in 1.0.0n (the seeded pools) ---
     TEST_CASE();
     // Fibonacci $7 -> $8, stays Uncommon
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_FIBONACCI].value, 8);
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_FIBONACCI].rarity, JOKER_RARITY_UNCOMMON);
-    // Sixth Sense: Rare -> Uncommon, cost stays $6
+    // Sixth Sense: Rare as in 1.0.0n, cost stays $6
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SIXTH_SENSE].value, 6);
-    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SIXTH_SENSE].rarity, JOKER_RARITY_UNCOMMON);
+    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SIXTH_SENSE].rarity, JOKER_RARITY_RARE);
     // Square Joker $5 -> $4, stays Common
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SQUARE_JOKER].value, 4);
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SQUARE_JOKER].rarity, JOKER_RARITY_COMMON);
-    // Seance: Rare -> Uncommon, $7 -> $6
+    // Seance: Rare as in 1.0.0n, $7 -> $6
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SEANCE].value, 6);
-    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SEANCE].rarity, JOKER_RARITY_UNCOMMON);
+    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_SEANCE].rarity, JOKER_RARITY_RARE);
     // Riff-Raff $4 -> $6, stays Common
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_RIFF_RAFF].value, 6);
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_RIFF_RAFF].rarity, JOKER_RARITY_COMMON);
-    // Vagabond: Uncommon -> Rare, $6 -> $8
+    // Vagabond: Uncommon as in 1.0.0n, $6 -> $8
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_VAGABOND].value, 8);
-    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_VAGABOND].rarity, JOKER_RARITY_RARE);
+    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_VAGABOND].rarity, JOKER_RARITY_UNCOMMON);
     // Cloud 9 $6 -> $7
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_CLOUD_9].value, 7);
     // Midas Mask $6 -> $7
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_MIDAS_MASK].value, 7);
-    // Reserved Parking: Uncommon -> Common
-    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_RESERVED_PARKING].rarity, JOKER_RARITY_COMMON);
+    // Reserved Parking: Uncommon as in 1.0.0n
+    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_RESERVED_PARKING].rarity, JOKER_RARITY_UNCOMMON);
     // Mail-In Rebate cost unchanged in the recovered 1.0.1f span
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_MAIL_IN_REBATE].value, 4);
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_MAIL_IN_REBATE].rarity, JOKER_RARITY_COMMON);
     // Trading Card $5 -> $6
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_TRADING_CARD].value, 6);
-    // Stuntman: Uncommon -> Rare, $6 -> $7
+    // Stuntman: Uncommon as in 1.0.0n, $6 -> $7
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_STUNTMAN].value, 7);
-    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_STUNTMAN].rarity, JOKER_RARITY_RARE);
+    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_STUNTMAN].rarity, JOKER_RARITY_UNCOMMON);
     // Invisible Joker $10 -> $8, stays Rare
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_INVISIBLE_JOKER].value, 8);
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_INVISIBLE_JOKER].rarity, JOKER_RARITY_RARE);
-    // Burnt Joker: Uncommon -> Rare, $6 -> $8
+    // Burnt Joker: Uncommon as in 1.0.0n, $6 -> $8
     TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_BURNT_JOKER].value, 8);
-    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_BURNT_JOKER].rarity, JOKER_RARITY_RARE);
+    TEST_ASSERT_EQ_INT(g_joker_types[JOKER_TYPE_BURNT_JOKER].rarity, JOKER_RARITY_UNCOMMON);
 
     // --- 2. Invisible Joker (balatro_src/game.lua:512, card.lua:2299-2322, 2862-2872) ---
     TEST_CASE();

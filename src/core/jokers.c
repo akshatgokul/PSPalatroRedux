@@ -1,5 +1,6 @@
 #include "jokers.h"
 #include "ljrng.h"
+#include "seedrun.h"
 #include "tags.h"
 #include "stakes.h"
 #include "vouchers.h"
@@ -141,23 +142,39 @@ bool joker_chance(const char *key, int oops_count, double odds)
     return pseudorandom(key) < ldexp(1.0, oops_count) / odds;
 }
 
-int joker_pick_slot(const char *key, const int slots[], int count)
+// pseudorandom_element: position of the pick in `ids`, which the game sorts first
+static int pick_by_sort_id(const char *key, const int ids[], int count)
 {
-    return slots[pseudorandom_index(key, count)];
+    int rank = pseudorandom_index(key, count);
+    for (int i = 0; i < count; i++)
+    {
+        int before = 0;
+        for (int j = 0; j < count; j++) before += ids[j] < ids[i] || (ids[j] == ids[i] && j < i);
+        if (before == rank) return i;
+    }
+    return 0;
 }
 
-int joker_sorted_cards(const struct CardReferences *refs, bool skip_stone, struct Card *out[MAX_CARDS])
+int joker_pick_slot(const char *key, const struct Jokers *jokers, const int slots[], int count)
 {
-    int n = 0;
+    int ids[MAX_JOKERS];
+    for (int i = 0; i < count; i++) ids[i] = jokers->jokers[slots[i]].sort_id;
+    return slots[pick_by_sort_id(key, ids, count)];
+}
+
+int joker_sorted_cards(const struct GameState *state, const struct CardReferences *refs, struct Card *out[MAX_CARDS])
+{
+    const int32_t *ids = g_seedrun.card_sort_id;
+    const struct Card *all = state->all_cards.cards;
+    seedrun_number_cards(state);
     for (int i = 0; i < refs->card_count; i++)
     {
         struct Card *card = refs->cards[i];
-        if (skip_stone && card->enhancement == CARD_ENHANCEMENT_STONE) continue;
-        int j = n++;
-        for (; j > 0 && out[j - 1] > card; j--) out[j] = out[j - 1];
+        int j = i;
+        for (; j > 0 && ids[out[j - 1] - all] > ids[card - all]; j--) out[j] = out[j - 1];
         out[j] = card;
     }
-    return n;
+    return refs->card_count;
 }
 
 void joker_draw_front(const char *key, struct Card *card)
@@ -175,10 +192,7 @@ void joker_draw_front(const char *key, struct Card *card)
 
 int joker_run_ante(const struct GameState *state)
 {
-    bool boss_beaten = state->blind == 2 && !state->in_tag_pack &&
-        (state->stage == GAME_STAGE_SHOP ||
-         (state->stage == GAME_STAGE_INGAME && state->sub_stage == GAME_SUBSTAGE_INGAME_WON));
-    return state->ante + (boss_beaten ? 1 : 0);
+    return state->ante + g_seedrun.ante_offset;
 }
 
 // G.GAME.used_jokers: every joker / consumable that exists, also on offer in the shop or an open pack
@@ -276,21 +290,6 @@ int joker_draw_consumable(const struct GameState *state, enum ItemType set, cons
     return set == ITEM_TYPE_PLANET ? planets[pick] : pick;
 }
 
-// The pool a joker sits in: 1.0.1f moved these between rarities, the seeded pools are those of 1.0.0n
-static int pool_rarity(int type)
-{
-    switch (type)
-    {
-        case JOKER_TYPE_SIXTH_SENSE:
-        case JOKER_TYPE_SEANCE:           return JOKER_RARITY_RARE;
-        case JOKER_TYPE_VAGABOND:
-        case JOKER_TYPE_RESERVED_PARKING:
-        case JOKER_TYPE_STUNTMAN:
-        case JOKER_TYPE_BURNT_JOKER:      return JOKER_RARITY_UNCOMMON;
-        default:                          return g_joker_types[type].rarity;
-    }
-}
-
 struct Joker joker_draw_new(const struct GameState *state, int rarity, const char *append)
 {
     char key[DRAW_KEY_LEN];
@@ -310,7 +309,7 @@ struct Joker joker_draw_new(const struct GameState *state, int rarity, const cha
     int count = 0;
     for (int type = 0; type < JOKER_TYPE_COUNT; type++)
     {
-        if (pool_rarity(type) != rarity) continue;
+        if (g_joker_types[type].rarity != rarity) continue;
         types[count] = type;
         available[count++] = (showman || !is_type_in_use(state, ITEM_TYPE_JOKER, type)) &&
             joker_in_shop_pool(state, type, extinct) && !challenge_is_banned(challenge_active(), CH_BAN_JOKER, type);
@@ -363,50 +362,7 @@ int joker_madness_pick(const struct Jokers *jokers, int self)
     {
         if (i != self && stake_joker_can_destroy(&jokers->jokers[i])) slots[count++] = i;
     }
-    return count > 0 ? joker_pick_slot("madness", slots, count) : -1;
-}
-
-struct JokerRoundTargets g_joker_round_targets = {
-    CARD_RANK_ACE, CARD_SUIT_SPADES, CARD_RANK_ACE, CARD_SUIT_SPADES, CARD_SUIT_SPADES
-};
-
-void joker_draw_round_targets(const struct CardReferences *deck, int ante)
-{
-    // reset_idol_card, reset_mail_rank, reset_ancient_card, reset_castle_card (common_events.lua:2261)
-    static const uint8_t ancient[4] = { CARD_SUIT_SPADES, CARD_SUIT_HEARTS, CARD_SUIT_CLUBS, CARD_SUIT_DIAMONDS };
-    struct JokerRoundTargets *t = &g_joker_round_targets;
-    struct Card *cards[MAX_CARDS];
-    int count = joker_sorted_cards(deck, true, cards);
-    char key[DRAW_KEY_LEN];
-
-    t->idol_rank = t->mail_rank = CARD_RANK_ACE;
-    t->idol_suit = t->castle_suit = CARD_SUIT_SPADES;
-    if (count > 0)
-    {
-        snprintf(key, sizeof(key), "idol%d", ante);
-        const struct Card *idol = cards[pseudorandom_index(key, count)];
-        t->idol_rank = idol->rank;
-        t->idol_suit = idol->suit;
-        snprintf(key, sizeof(key), "mail%d", ante);
-        t->mail_rank = cards[pseudorandom_index(key, count)]->rank;
-        snprintf(key, sizeof(key), "cas%d", ante);
-        t->castle_suit = cards[pseudorandom_index(key, count)]->suit;
-    }
-    snprintf(key, sizeof(key), "anc%d", ante);
-    t->ancient_suit = ancient[pseudorandom_index(key, 4)];
-}
-
-void joker_apply_round_targets(struct Joker *joker)
-{
-    const struct JokerRoundTargets *t = &g_joker_round_targets;
-    switch (joker->type)
-    {
-        case JOKER_TYPE_THE_IDOL:       joker->param1 = t->idol_rank * 4 + t->idol_suit; break;
-        case JOKER_TYPE_MAIL_IN_REBATE: joker->param1 = t->mail_rank; break;
-        case JOKER_TYPE_ANCIENT_JOKER:  joker->param1 = t->ancient_suit; break;
-        case JOKER_TYPE_CASTLE:         joker->param2 = t->castle_suit; break;
-        default: break;
-    }
+    return count > 0 ? joker_pick_slot("madness", jokers, slots, count) : -1;
 }
 
 // ---------- Suit / face / scoring predicates ----------
@@ -650,10 +606,10 @@ bool joker_perkeo_duplicate_consumable(struct Consumables *consumables)
 {
     if (consumables->item_count <= 0 || consumables->item_count >= MAX_CONSUMABLES) return false;
 
-    int slots[MAX_CONSUMABLES];
-    for (int i = 0; i < consumables->item_count; i++) slots[i] = i;
-    int src_idx = joker_pick_slot("perkeo", slots, consumables->item_count);
-    struct ConsumableItem copy = consumables->items[src_idx];
+    int ids[MAX_CONSUMABLES];
+    for (int i = 0; i < consumables->item_count; i++) ids[i] = consumables->items[i].sort_id;
+    struct ConsumableItem copy = consumables->items[pick_by_sort_id("perkeo", ids, consumables->item_count)];
+    copy.sort_id = seedrun_new_sort_id();
     switch (copy.type)
     {
         case ITEM_TYPE_PLANET:
@@ -895,12 +851,6 @@ int joker_erosion_mult(int starting_deck_size, int deck_count)
     return starting_deck_size > deck_count ? 4 * (starting_deck_size - deck_count) : 0;
 }
 
-int joker_castle_pick_suit(const struct CardReferences *deck)
-{
-    (void)deck;
-    return g_joker_round_targets.castle_suit;
-}
-
 // ---------- Invisible Joker, Fortune Teller, Mail-In Rebate (balatro_src 1.0.0n) ----------
 
 bool joker_invisible_end_of_round(struct Joker *joker)
@@ -928,9 +878,10 @@ bool joker_invisible_on_sell(struct Jokers *jokers, int self_index, int max_slot
     {
         if (i != self_index) slots[count++] = i;
     }
-    int src_idx = joker_pick_slot("invisible", slots, count);
+    int src_idx = joker_pick_slot("invisible", jokers, slots, count);
 
     struct Joker copy = jokers->jokers[src_idx];
+    copy.sort_id = seedrun_new_sort_id();
     // card.lua:2312: strip Negative edition when copying
     if (copy.edition == CARD_EDITION_NEGATIVE) copy.edition = CARD_EDITION_BASE;
     // card.lua:2313: reset invis_rounds if copying another Invisible Joker
@@ -953,10 +904,4 @@ int joker_mail_in_rebate_dollars(const struct Card *card, int target_rank)
     // balatro_src/game.lua:454 config = {extra = 3}, card.lua:2738-2747
     if (card == NULL || card->debuffed || card->enhancement == CARD_ENHANCEMENT_STONE) return 0;
     return card->rank == target_rank ? 5 : 0;
-}
-
-int joker_mail_in_rebate_pick_rank(const struct CardReferences *deck)
-{
-    (void)deck;
-    return g_joker_round_targets.mail_rank;
 }

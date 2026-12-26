@@ -15,7 +15,7 @@ Files: `ae` = src/automated_events.c, `j` = src/core/jokers.c, `s` = src/core/sp
 | card.lua:1024 | `lucky_money` | < N/15, always after `lucky_mult` | same | ok |
 | state_events.lua:954 | `glass` | < N/4, once per scoring Glass card | ae CHECK_GLASS_CARDS | ok; a Glass 6 eaten by Sixth Sense also rolls (by reading) |
 | card.lua:3074 | `business` | face, then < N/2 | ae Business Card | ok |
-| card.lua:3146 | `bloodstone` | Heart, then < N/3 | ae Bloodstone | ok; pays X1.5 (1.0.1f), the game X2 |
+| card.lua:3146 | `bloodstone` | Heart, then < N/3 | ae Bloodstone | ok |
 | card.lua:3201 | `parking` | held face, then < N/2 | ae Reserved Parking | ok, also with Mime (a miss stops the repeats) |
 | card.lua:3317 | `space` | < N/4 before scoring, copies roll too | ae Space Joker | ok |
 | card.lua:3395 | `to_do` | after a pay-out, current hand excluded | ae `reroll_to_do_lists` | ok |
@@ -34,7 +34,7 @@ Files: `ae` = src/automated_events.c, `j` = src/core/jokers.c, `s` = src/core/sp
 | card.lua:1003 | `Planetblusl<A>` | Blue Seal: random Planet, every repeat | ae SCORE_HAND_2 | ok |
 | card.lua:2938 | `gros_michel` | < N/4 | ae SCORE_END_ROUND_JOKERS | ok |
 | card.lua:2938 | `cavendish` | < N/1000 | same | ok |
-| common_events.lua:2271 | `idol<A>` | no Stone cards; not rolled if all are Stone | j `joker_draw_round_targets` | ok (raised ante after a boss) |
+| common_events.lua:2271 | `idol<A>` | no Stone cards; not rolled if all are Stone | src/core/seedrun.c `seedrun_end_round` | ok (raised ante after a boss) |
 | common_events.lua:2287 | `mail<A>` | same | same | ok |
 | common_events.lua:2294 | `anc<A>` | Spades, Hearts, Clubs, Diamonds; may repeat | same | ok |
 | common_events.lua:2307 | `cas<A>` | no Stone cards | same | ok |
@@ -96,10 +96,6 @@ Deck shuffles (`nr`, `cashout`, `shuffle`), boss, voucher, tags, shop, packs, `f
 
 ## Order limits
 
-- Jokers and consumables have no `sort_id` in the port, so `madness`, `invisible`, `perkeo`, `ankh_choice`, `wheel_of_fortune`,
-  `ectoplasm`, `hex`, `crimson_heart` and `aajk` use the slot order. Same as the game until the player reorders them
-  (or Amber Acorn does). No golden case reorders jokers first.
-- Playing cards use their index in `all_cards`. A card bought in the shop or taken from a pack got its `sort_id` when it was
-  displayed, so it can differ if another card was created in between.
+- Every pick sorts by `sort_id` first, as the game does. `reordered.jsonl` proves it after the player moved jokers and consumables.
 - Vagabond, 8 Ball and Superposition fill consumable slots in joker order, but Seance always after them; it matters only if
   Seance competes with one of them for the last slot.

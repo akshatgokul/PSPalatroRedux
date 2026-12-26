@@ -60,6 +60,9 @@ void seedrun_create_item(const struct GameState *state, BalaType type, bool lege
                          bool soulable, int forced, const char *append, struct Item *item);
 
 // --- Cards ---
+// Jokers and consumables carry their sort_id. Playing cards have it in g_seedrun.card_sort_id.
+int  seedrun_new_sort_id(void);
+void seedrun_number_cards(const struct GameState *state);   // gives new playing cards their sort_id
 void seedrun_card_created(int card_index);
 void seedrun_card_from_shop(int card_index, int slot);
 void seedrun_card_from_pack(int card_index, int slot);

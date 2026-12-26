@@ -79,7 +79,7 @@ struct JokerType g_joker_types[JOKER_TYPE_COUNT] = {
     { JOKER_TYPE_MYSTIC_SUMMIT           ,"Mystic Summit",5, JOKER_RARITY_COMMON, true, 2, 2,{ "#2+15#- Mult when", "#50#- discards remaining", "", "", "", "" }},
     { JOKER_TYPE_MARBLE_JOKER            ,"Marble Joker",6, JOKER_RARITY_UNCOMMON, true, 3, 2,{ "Adds one #5Stone#- card", "to the deck when", "#5Blind#- is selected", "", "", "" }},
     { JOKER_TYPE_LOYALTY_CARD            ,"Loyalty Card",5, JOKER_RARITY_UNCOMMON, true, 4, 2,{ "#c#1x4#- Mult every", "#56#- hands played", "", "#j remaining", "", "" }},
-    { JOKER_TYPE_8_BALL                  ,"8 Ball",5, JOKER_RARITY_COMMON, true, 0, 5,{ "#41 in 4#- chance for each", "played #58#- to create", "a #6Tarot#- card when scored", "", "", "" }},
+    { JOKER_TYPE_8_BALL                  ,"8 Ball",5, JOKER_RARITY_COMMON, true, 0, 5,{ "Create a #7Planet#- card", "if played hand has", "#52#- or more #58s#-", "(Must have room)", "", "" }},
     { JOKER_TYPE_MISPRINT                ,"Misprint",4, JOKER_RARITY_COMMON, true, 6, 2,{ "#2+0-23#- Mult", "", "", "", "", "" }},
     { JOKER_TYPE_DUSK                    ,"Dusk",5, JOKER_RARITY_UNCOMMON, true, 4, 7,{ "Retrigger all played", "cards in #5final#-", "#5hand#- of the round", "", "", "" }},
     { JOKER_TYPE_RAISED_FIST             ,"Raised Fist",5, JOKER_RARITY_COMMON, true, 8, 2,{ "Adds #5double#- the rank", "of #5lowest#- ranked", "card held in hand", "to Mult", "", "" }},
@@ -91,7 +91,7 @@ struct JokerType g_joker_types[JOKER_TYPE_COUNT] = {
     { JOKER_TYPE_DELAYED_GRAT            ,"Delayed Gratification",4, JOKER_RARITY_COMMON, true, 4, 3,{ "Earn #5$2#- per #5discard#-", "if no discards are used", "by end of the round", "", "", "" }},
     { JOKER_TYPE_HACK                    ,"Hack",6, JOKER_RARITY_UNCOMMON, true, 5, 2,{ "Retrigger each played", "#52#-, #53#-, #54#-, or #55#-", "", "", "", "" }},
     { JOKER_TYPE_PAREIDOLIA              ,"Pareidolia",5, JOKER_RARITY_UNCOMMON, true, 6, 3,{ "All cards are considered", "#5face#- cards", "", "", "", "" }},
-    { JOKER_TYPE_GROS_MICHEL             ,"Gros Michel",5, JOKER_RARITY_COMMON, true, 7, 6,{ "#2+15#- Mult", "#41 in 6#- chance this", "is destroyed at", "the end of round.", "", "" }},
+    { JOKER_TYPE_GROS_MICHEL             ,"Gros Michel",5, JOKER_RARITY_COMMON, true, 7, 6,{ "#2+15#- Mult", "#41 in 4#- chance this", "is destroyed at", "the end of round.", "", "" }},
     { JOKER_TYPE_EVEN_STEVEN             ,"Even Steven",4, JOKER_RARITY_COMMON, true, 8, 3,{ "Played cards with", "#5even#- rank give", "#2+4#- Mult when scored", "", "", "" }},
     { JOKER_TYPE_ODD_TODD                ,"Odd Todd",4, JOKER_RARITY_COMMON, true, 9, 3,{ "Played cards with", "#5odd#- rank give", "#3+31#- Chips when scored", "", "", "" }},
     { JOKER_TYPE_SCHOLAR                 ,"Scholar",4, JOKER_RARITY_COMMON, true, 0, 4,{ "Played #5Aces#- give", "#3+20#- Chips and", "#2+4#- Mult when scored", "", "", "" }},
@@ -107,24 +107,24 @@ struct JokerType g_joker_types[JOKER_TYPE_COUNT] = {
     { JOKER_TYPE_DNA                     ,"DNA",8, JOKER_RARITY_RARE, true, 5, 10,{ "If #5first hand#- of round has", "only #51#- card, add a", "permanent copy to deck", "and draw it to #5hand#-", "", "" }},
     { JOKER_TYPE_SPLASH                  ,"Splash",3, JOKER_RARITY_COMMON, true, 6, 10,{ "Every #5played card#-", "counts in scoring", "", "", "", "" }},
     { JOKER_TYPE_BLUE_JOKER              ,"Blue Joker",5, JOKER_RARITY_COMMON, true, 7, 10,{ "#3+2#- Chips for each", "remaining card in #5deck#-", "", "(Currently #3+#j#- Chips)", "", "" }},
-    { JOKER_TYPE_SIXTH_SENSE             ,"Sixth Sense",6, JOKER_RARITY_UNCOMMON, true, 8, 10,{ "If #5first hand#- of round is", "a single #56#-, destroy it and", "create a #7Spectral#- card", "(Must have room)", "", "" }},
+    { JOKER_TYPE_SIXTH_SENSE             ,"Sixth Sense",6, JOKER_RARITY_RARE, true, 8, 10,{ "If #5first hand#- of round is", "a single #56#-, destroy it and", "create a #7Spectral#- card", "(Must have room)", "", "" }},
     { JOKER_TYPE_CONSTELLATION           ,"Constellation",6, JOKER_RARITY_UNCOMMON, true, 9, 10,{ "Gains #1#c X0.1 #- Mult", "per #7Planet#- card used", "(Currently #1#c X#j  Mult)", "", "", "" }},
     { JOKER_TYPE_HIKER                   ,"Hiker",5, JOKER_RARITY_UNCOMMON, true, 0, 11,{ "Every played #5card#-", "permanently gains", "#2+5#- Chips when scored", "", "", "" }},
     { JOKER_TYPE_FACELESS_JOKER          ,"Faceless Joker",4, JOKER_RARITY_COMMON, true, 1, 11,{ "Earn #5$5#- if #53#- or more", "#5face cards#- are", "discarded at", "the same time", "", "" }},
     { JOKER_TYPE_GREEN_JOKER             ,"Green Joker",4, JOKER_RARITY_COMMON, true, 2, 11,{ "#2+1#- Mult per hand played", "#2-1#- Mult per discard", "(Currently #2+#j#- Mult)", "", "", "" }},
     { JOKER_TYPE_SUPERPOSITION           ,"Superposition",4, JOKER_RARITY_COMMON, true, 3, 11,{ "Create a #6Tarot#- card", "if poker hand contains", "an #5Ace#- and a #5Straight#-", "", "", "" }},
-    { JOKER_TYPE_TO_DO_LIST              ,"To Do List",4, JOKER_RARITY_COMMON, true, 4, 11,{ "Earn #5$4#- if", " poker hand is a", "#5#j#-", "", "(poker hand changes", "at end of round)" }},
+    { JOKER_TYPE_TO_DO_LIST              ,"To Do List",4, JOKER_RARITY_COMMON, true, 4, 11,{ "Earn #5$4#- if", " poker hand is a", "#5#j#-", "", "(poker hand changes", "after each payout)" }},
     { JOKER_TYPE_CAVENDISH               ,"Cavendish",4, JOKER_RARITY_COMMON, false, 5, 11,{ "#c#1x3#- Mult", "#41 in 1000#- chance this", "card is destroyed", "at the end of round", "", "" }},
     { JOKER_TYPE_CARD_SHARP              ,"Card Sharp",6, JOKER_RARITY_UNCOMMON, true, 6, 11,{ "#1#c X3 #- Mult if played", "#5poker hand#- has already", "been played this round", "", "", "" }},
     { JOKER_TYPE_RED_CARD                ,"Red Card",5, JOKER_RARITY_COMMON, true, 7, 11,{ "Gains #2+3#- Mult when any", "#5Booster Pack#- is skipped", "(Currently #2+#j Mult)", "", "", "" }},
-    { JOKER_TYPE_MADNESS                 ,"Madness",7, JOKER_RARITY_UNCOMMON, true, 8, 11,{ "When #5Blind#- is selected,", "gain #1#cX0.5#- Mult and", "#5destroy#- a random Joker", "(not on Boss Blinds)", "", "" }},
+    { JOKER_TYPE_MADNESS                 ,"Madness",7, JOKER_RARITY_UNCOMMON, true, 8, 11,{ "When #5Blind#- is selected,", "gain #1#cX0.5#- Mult and", "#5destroy#- a random Joker", "", "", "" }},
     { JOKER_TYPE_SQUARE_JOKER            ,"Square Joker",4, JOKER_RARITY_COMMON, true, 9, 11,{ "Gains #3+4#- Chips if", "played hand has", "exactly #54#- cards", "(Currently #3#j Chips)", "", "" }},
-    { JOKER_TYPE_SEANCE                  ,"Seance",6, JOKER_RARITY_UNCOMMON, true, 0, 12,{ "If #5poker hand#- is a", "#5Straight Flush#-, create a", "random #7Spectral#- card", "(Must have room)", "", "" }},
+    { JOKER_TYPE_SEANCE                  ,"Seance",6, JOKER_RARITY_RARE, true, 0, 12,{ "If #5poker hand#- is a", "#5Straight Flush#-, create a", "random #7Spectral#- card", "(Must have room)", "", "" }},
     { JOKER_TYPE_RIFF_RAFF               ,"Riff-Raff",6, JOKER_RARITY_COMMON, true, 1, 12,{ "When #5Blind#- is selected,", " create #52#- #3Common#- #5Jokers#-", "", "", "", "" }},
     { JOKER_TYPE_VAMPIRE                 ,"Vampire",7, JOKER_RARITY_UNCOMMON, true, 2, 12,{ "Gains #1#c X0.1 #- Mult per", "#5scoring Enhanced card#- played,", "removes card #5Enhancement", "(Currently #1#c X#j  Mult)", "", "" }},
     { JOKER_TYPE_SHORTCUT                ,"Shortcut",7, JOKER_RARITY_UNCOMMON, true, 3, 12,{ "Allows #5Straights#- to be", "made with gaps of #51 rank", "(ex: #52 3 5 7 8)", "", "", "" }},
     { JOKER_TYPE_HOLOGRAM                ,"Hologram",7, JOKER_RARITY_UNCOMMON, true, 4, 12,{ "Gains #1#c X0.25 #- Mult", "per #5playing card#- added", "to your deck", "(Currently #1#c X#j  Mult)", "", "" }},
-    { JOKER_TYPE_VAGABOND                ,"Vagabond",8, JOKER_RARITY_RARE, true, 5, 12,{ "Create a #6Tarot#- card", "if hand is played", "with #5$4#- or less", "", "", "" }},
+    { JOKER_TYPE_VAGABOND                ,"Vagabond",8, JOKER_RARITY_UNCOMMON, true, 5, 12,{ "Create a #6Tarot#- card", "if hand is played", "with #5$3#- or less", "", "", "" }},
     { JOKER_TYPE_BARON                   ,"Baron",8, JOKER_RARITY_RARE, true, 6, 12,{ "Each #5King#- held", "in hand gives", "#c#1x1.5#- Mult", "", "", "" }},
     { JOKER_TYPE_CLOUD_9                 ,"Cloud 9",7, JOKER_RARITY_UNCOMMON, true, 7, 12,{ "Earn #7$1#- for each", "#59#- in your #5full deck", "at end of round", "(Currently #7$#j#-)", "", "" }},
     { JOKER_TYPE_ROCKET                  ,"Rocket",6, JOKER_RARITY_UNCOMMON, true, 8, 12,{ "Earn #5$#j#- at end", "of round. Payout", "increases by #5$2#-", "when #5Boss Blind#-", "is defeated", "" }},
@@ -135,7 +135,7 @@ struct JokerType g_joker_types[JOKER_TYPE_COUNT] = {
     { JOKER_TYPE_GIFT_CARD               ,"Gift Card",6, JOKER_RARITY_UNCOMMON, true, 3, 13,{ "Add #7$1#- of #5sell value", "to every #5Joker#- and", "#5Consumable#- card at", "end of round", "", "" }},
     { JOKER_TYPE_TURTLE_BEAN             ,"Turtle Bean",6, JOKER_RARITY_UNCOMMON, true, 4, 13,{ "#5+#j#- hand size,", "reduces by", "#21#- every round", "", "", "" }},
     { JOKER_TYPE_EROSION                 ,"Erosion",6, JOKER_RARITY_UNCOMMON, true, 5, 13,{ "#2+4#- Mult for each", "card below #552", "in your full deck", "(Currently #2+#j Mult)", "", "" }},
-    { JOKER_TYPE_RESERVED_PARKING        ,"Reserved Parking",6, JOKER_RARITY_COMMON, true, 6, 13,{ "Each #5face#- card", "held in hand has", "a #41 in 2#- chance", "to give #7$1", "", "" }},
+    { JOKER_TYPE_RESERVED_PARKING        ,"Reserved Parking",6, JOKER_RARITY_UNCOMMON, true, 6, 13,{ "Each #5face#- card", "held in hand has", "a #41 in 2#- chance", "to give #7$1", "", "" }},
     { JOKER_TYPE_MAIL_IN_REBATE          ,"Mail-In Rebate",4, JOKER_RARITY_COMMON, true, 7, 13,{ "Earn #7$5#- for each", "discarded #5#j#-, rank", "changes every round", "", "", "" }},
     { JOKER_TYPE_TO_THE_MOON             ,"To the Moon",5, JOKER_RARITY_UNCOMMON, true, 8, 13,{ "Earn an extra #5$1#-", "of interest for", "every #5$5#- you have", "at end of round", "", "" }},
     { JOKER_TYPE_HALLUCINATION           ,"Hallucination",4, JOKER_RARITY_COMMON, true, 9, 13,{ "#41 in 2#- chance to create", "a #6Tarot#- card when any", "#5Booster Pack#- is opened", "(Must have room)", "", "" }},
@@ -170,7 +170,7 @@ struct JokerType g_joker_types[JOKER_TYPE_COUNT] = {
     { JOKER_TYPE_THROWBACK               ,"Throwback",6, JOKER_RARITY_UNCOMMON, true, 5, 7,{ "#1#c X0.25 #- Mult for each", "#5Blind#- skipped this run", "(Currently #1#c X#j  Mult)", "", "", "" }},
     { JOKER_TYPE_HANGING_CHAD            ,"Hanging Chad",4, JOKER_RARITY_COMMON, true, 9, 6,{ "Retrigger #5first#- played", "card used in scoring", "#52 times#-", "", "", "" }},
     { JOKER_TYPE_ROUGH_GEM               ,"Rough Gem",7, JOKER_RARITY_UNCOMMON, true, 9, 7,{ "Played cards with", "#5Diamond#- suit earn", "#5$1#- when scored ", "", "", "" }},
-    { JOKER_TYPE_BLOODSTONE              ,"Bloodstone",7, JOKER_RARITY_UNCOMMON, true, 0, 8,{ "#41 in 2#- chance for", "played cards with", "#5Heart#- suit to give", "#1#cx1.5#- Mult when scored", "", "" }},
+    { JOKER_TYPE_BLOODSTONE              ,"Bloodstone",7, JOKER_RARITY_UNCOMMON, true, 0, 8,{ "#41 in 3#- chance for", "played cards with", "#5Heart#- suit to give", "#1#cx2#- Mult when scored", "", "" }},
     { JOKER_TYPE_ARROWHEAD               ,"Arrowhead",7, JOKER_RARITY_UNCOMMON, true, 1, 8,{ "Played cards with", "#5Spade#- suit give", "#3+50#- Chips when scored", "", "", "" }},
     { JOKER_TYPE_ONYX_AGATE              ,"Onyx Agate",7, JOKER_RARITY_UNCOMMON, true, 2, 8,{ "Played cards with", "#5Club#- suit give", "#2+7#- Mult when scored", "", "", "" }},
     { JOKER_TYPE_GLASS_JOKER             ,"Glass Joker",6, JOKER_RARITY_UNCOMMON, true, 1, 3,{ "Gains #1#c X0.75 #- Mult", "for every #5Glass Card", "that is destroyed", "(Currently #1#c X#j  Mult)", "", "" }},
@@ -189,7 +189,7 @@ struct JokerType g_joker_types[JOKER_TYPE_COUNT] = {
     { JOKER_TYPE_THE_FAMILY              ,"The Family",8, JOKER_RARITY_RARE, true, 7, 4,{ "#1#cx4#- Mult if played", "hand contains a", "#5Four of a Kind#-", "", "", "" }},
     { JOKER_TYPE_THE_ORDER               ,"The Order",8, JOKER_RARITY_RARE, true, 8, 4,{ "#1#cx3#- Mult if played", "hand contains a", "#5Straight#-", "", "", "" }},
     { JOKER_TYPE_THE_TRIBE               ,"The Tribe",8, JOKER_RARITY_RARE, true, 9, 4,{ "#1#cx2#- Mult if played", "hand contains a", "#5Flush#-", "", "", "" }},
-    { JOKER_TYPE_STUNTMAN                ,"Stuntman",7, JOKER_RARITY_RARE, true, 8, 6,{ "#3+250#- Chips,", "#5-2#- hand size", "", "", "", "" }},
+    { JOKER_TYPE_STUNTMAN                ,"Stuntman",7, JOKER_RARITY_UNCOMMON, true, 8, 6,{ "#3+250#- Chips,", "#5-2#- hand size", "", "", "", "" }},
     { JOKER_TYPE_INVISIBLE_JOKER         ,"Invisible Joker",8, JOKER_RARITY_RARE, true, 1, 7,{ "After #52#- rounds,", "sell this card to", "#5Duplicate#- a random Joker", "(Currently #5#j/2)", "", "" }},
     { JOKER_TYPE_BRAINSTORM              ,"Brainstorm",10, JOKER_RARITY_RARE, true, 7, 7,{ "Copies the ability", "of leftmost #5Joker#-", "", "", "", "" }},
     { JOKER_TYPE_SATELLITE               ,"Satellite",6, JOKER_RARITY_UNCOMMON, true, 8, 7,{ "Earn #7$1#- at end of", "round per unique #7Planet", "card used this run", "(Currently #7$#j)", "", "" }},
@@ -197,7 +197,7 @@ struct JokerType g_joker_types[JOKER_TYPE_COUNT] = {
     { JOKER_TYPE_DRIVERS_LICENSE         ,"Driver's License",7, JOKER_RARITY_RARE, true, 0, 7,{ "#1#c X3 #- Mult if you have", "at least #516#- Enhanced", "cards in your full deck", "(Currently #5#j)", "", "" }},
     { JOKER_TYPE_CARTOMANCER             ,"Cartomancer",6, JOKER_RARITY_UNCOMMON, true, 7, 3,{ "Create a #6Tarot#- card", "when #5Blind#- is selected", "(Must have room)", "", "", "" }},
     { JOKER_TYPE_ASTRONOMER              ,"Astronomer",8, JOKER_RARITY_UNCOMMON, true, 2, 7,{ "All #7Planet#- cards and", "#7Celestial Packs#- in", "the shop are #5free", "", "", "" }},
-    { JOKER_TYPE_BURNT_JOKER             ,"Burnt Joker",8, JOKER_RARITY_RARE, true, 3, 7,{ "Upgrade the level of", "the first #5discarded", "poker hand each round", "", "", "" }},
+    { JOKER_TYPE_BURNT_JOKER             ,"Burnt Joker",8, JOKER_RARITY_UNCOMMON, true, 3, 7,{ "Upgrade the level of", "the first #5discarded", "poker hand each round", "", "", "" }},
     { JOKER_TYPE_BOOTSTRAPS              ,"Bootstraps",7, JOKER_RARITY_UNCOMMON, true, 9, 8,{ "#2+2#- Mult for every", "#7$5#- you have", "", "", "", "" }},
     { JOKER_TYPE_CANIO                   ,"Canio",20, JOKER_RARITY_LEGENDARY, false, 3, 8,{ "Gains #1#c X1 #- Mult when", "a #5face#- card", "is destroyed", "(Currently #1#c X#j  Mult)", "", "" }},
     { JOKER_TYPE_TRIBOULET               ,"Triboulet",20, JOKER_RARITY_LEGENDARY, false, 4, 8,{ "Played #5Kings#- and", "#5Queens#- each give", "#1#c X2 #- Mult when scored", "", "", "" }},
@@ -1708,6 +1708,7 @@ void game_init_logic()
 
     g_game_state.last_used_consumable_item_type = -1;
     g_game_state.last_used_consumable_tarot_planet_type = -1;
+    g_game_state.tarots_used = 0;
 
     g_game_state.stage = g_game_state.previous_stage = GAME_STAGE_BLINDS;
     g_game_state.sub_stage = g_game_state.previous_sub_stage = GAME_SUBSTAGE_BLINDS_DEFAULT;
@@ -2368,53 +2369,6 @@ void game_init_planet(struct Planet *planet, int type, int edition)
     game_init_draw_object(&(planet->draw));
 }
 
-void game_add_random_tarot_consumable()
-{
-    if (!game_util_has_room_in_consumables()) return;
-
-    int excluded[MAX_CONSUMABLES];
-    int excluded_count = 0;
-    for (int i = 0; i < g_game_state.consumables.item_count; i++)
-    {
-        if (g_game_state.consumables.items[i].type == ITEM_TYPE_TAROT)
-        {
-            excluded[excluded_count++] = g_game_state.consumables.items[i].tarot.type;
-        }
-    }
-
-    int tarot_type = game_util_get_new_tarot_type(excluded, excluded_count);
-    struct ConsumableItem *item = &(g_game_state.consumables.items[g_game_state.consumables.item_count++]);
-    item->type = ITEM_TYPE_TAROT;
-    game_init_tarot(&(item->tarot), tarot_type, CARD_EDITION_BASE);
-    game_set_object_off_screen(&(item->tarot.draw));
-    event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_CONSUMABLES, 0, 0, 0, 10);
-}
-
-// Seance / Sixth Sense: create_card('Spectral', G.consumeables) skips spectrals already held
-void game_add_random_spectral_consumable()
-{
-    if (!game_util_has_room_in_consumables()) return;
-
-    int excluded[MAX_CONSUMABLES];
-    int excluded_count = 0;
-    if (!joker_showman_allows_duplicates(g_game_state.jokers.jokers, g_game_state.jokers.joker_count))
-    {
-        for (int i = 0; i < g_game_state.consumables.item_count; i++)
-        {
-            if (g_game_state.consumables.items[i].type == ITEM_TYPE_SPECTRAL) excluded[excluded_count++] = g_game_state.consumables.items[i].spectral.type;
-        }
-    }
-
-    struct ConsumableItem *item = &(g_game_state.consumables.items[g_game_state.consumables.item_count++]);
-    item->type = ITEM_TYPE_SPECTRAL;
-    item->spectral.type = spectral_pick_type(excluded, excluded_count);
-    item->spectral.edition = CARD_EDITION_BASE;
-    item->spectral.sell_bonus = 0;
-    game_init_draw_object(&(item->spectral.draw));
-    game_set_object_off_screen(&(item->spectral.draw));
-    event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_CONSUMABLES, 0, 0, 0, 10);
-}
-
 static void game_on_joker_added(int type)
 {
     if (g_game_state.stage != GAME_STAGE_INGAME) return;
@@ -2454,6 +2408,7 @@ void game_add_new_joker(int type)
     joker->type = type;
     joker->edition = game_util_get_shop_joker_edition();
     joker->sell_bonus = 0;
+    joker->sort_id = seedrun_new_sort_id();
     joker->param1 = 0;
     stake_clear_joker_stickers(joker);
     game_init_joker(joker);
@@ -2470,6 +2425,7 @@ void game_add_new_joker(int type)
 void game_add_joker(struct Joker *joker)
 {
     g_game_state.jokers.jokers[g_game_state.jokers.joker_count] = *joker;
+    if (joker->sort_id == 0) g_game_state.jokers.jokers[g_game_state.jokers.joker_count].sort_id = seedrun_new_sort_id();
     game_init_joker(&(g_game_state.jokers.jokers[g_game_state.jokers.joker_count]));
     g_game_state.jokers.joker_count++;
     if (joker->edition == CARD_EDITION_NEGATIVE)

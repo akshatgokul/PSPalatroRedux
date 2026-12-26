@@ -38,18 +38,16 @@ int joker_count_enhanced(const struct CardReferences *deck, int enhancement);
 // ---------- Seeded draws (core/ljrng.h; keys and order of balatro_src 1.0.0n) ----------
 //
 // pseudorandom_element sorts its candidates by sort_id (creation order) before picking.
-// Playing cards: the order inside all_cards. Jokers and consumables: the slot order.
-// shortcut: struct Joker / ConsumableItem have no sort_id, so picks differ from the game once the
-// player has reordered them; add the field to state.h + save.c and sort in joker_pick_slot().
+// Playing cards: g_seedrun.card_sort_id. Jokers and consumables: their sort_id field.
 
 // pseudorandom(key) < G.GAME.probabilities.normal / odds. `oops_count` = active Oops! All 6s.
 bool joker_chance(const char *key, int oops_count, double odds);
 
-// pseudorandom_element over joker / consumable slots listed in `slots`.
-int joker_pick_slot(const char *key, const int slots[], int count);
+// pseudorandom_element over the jokers in `slots`: the slot picked.
+int joker_pick_slot(const char *key, const struct Jokers *jokers, const int slots[], int count);
 
-// The cards of `refs` in sort_id order, optionally without Stone cards. Returns how many.
-int joker_sorted_cards(const struct CardReferences *refs, bool skip_stone, struct Card *out[MAX_CARDS]);
+// The cards of `refs` in sort_id order. Returns how many.
+int joker_sorted_cards(const struct GameState *state, const struct CardReferences *refs, struct Card *out[MAX_CARDS]);
 
 // pseudorandom_element(G.P_CARDS, pseudoseed(key)): sets rank and suit.
 void joker_draw_front(const char *key, struct Card *card);
@@ -70,16 +68,6 @@ int joker_draw_to_do(const struct GameState *state, int exclude);
 
 // Madness: the slot to destroy, or -1.
 int joker_madness_pick(const struct Jokers *jokers, int self);
-
-// The Idol / Mail-In Rebate / Ancient Joker / Castle targets belong to the round, not to the joker:
-// they are drawn after every won round whether or not the joker is owned.
-struct JokerRoundTargets
-{
-    uint8_t idol_rank, idol_suit, mail_rank, ancient_suit, castle_suit;
-};
-extern struct JokerRoundTargets g_joker_round_targets;
-void joker_draw_round_targets(const struct CardReferences *deck, int ante);
-void joker_apply_round_targets(struct Joker *joker);
 
 // ---------- Suit / hand / scoring predicates ----------
 
@@ -222,9 +210,6 @@ bool joker_on_round_won(struct Joker *joker, bool boss_defeated);
 // Erosion: +4 Mult per card the full deck is below its starting size.
 int joker_erosion_mult(int starting_deck_size, int deck_count);
 
-// Castle: the suit of this round (g_joker_round_targets).
-int joker_castle_pick_suit(const struct CardReferences *deck);
-
 // ---------- Invisible Joker, Fortune Teller, Mail-In Rebate (balatro_src 1.0.0n) ----------
 
 // Invisible Joker (game.lua:512, card.lua:2299-2322, 2862-2872):
@@ -241,4 +226,3 @@ int joker_fortune_teller_mult(int tarots_used);
 // Mail-In Rebate (game.lua:454, card.lua:2738-2747):
 // Earn $3 for each discarded card of the current target rank (rank changes every round).
 int joker_mail_in_rebate_dollars(const struct Card *card, int target_rank);
-int joker_mail_in_rebate_pick_rank(const struct CardReferences *deck);

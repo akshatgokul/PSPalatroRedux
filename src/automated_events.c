@@ -125,6 +125,7 @@ static void create_consumable(enum ItemType set, const char *append, int in_use)
     int type = joker_draw_consumable(&g_game_state, set, append, in_use);
     struct ConsumableItem *item = &(g_game_state.consumables.items[g_game_state.consumables.item_count++]);
     item->type = set;
+    item->sort_id = seedrun_new_sort_id();
     if (set == ITEM_TYPE_TAROT)
     {
         game_init_tarot(&(item->tarot), type, CARD_EDITION_BASE);
@@ -153,7 +154,6 @@ static void create_joker(int rarity, const char *append)
     game_add_joker(&drawn);
     struct Joker *joker = &(g_game_state.jokers.jokers[g_game_state.jokers.joker_count - 1]);
     if (joker->type == JOKER_TYPE_TO_DO_LIST) joker->param1 = drawn.param1;     // game_init_joker() may have replaced it
-    joker_apply_round_targets(joker);
     game_set_object_off_screen(&(joker->draw));
 }
 
@@ -187,14 +187,6 @@ static const struct Card *raised_fist_card(void)
         if (card->enhancement != CARD_ENHANCEMENT_STONE && (raised == NULL || card->rank <= raised->rank)) raised = card;
     }
     return raised;
-}
-
-// New Idol / Mail-In Rebate / Ancient Joker / Castle targets after a won round.
-// end_round() raises the ante before drawing them; the port raises it after the shop.
-static void draw_round_targets(void)
-{
-    joker_draw_round_targets(&g_game_state.full_deck, g_game_state.ante + (g_game_state.blind > GAME_BLIND_LARGE ? 1 : 0));
-    for (int i = 0; i < g_game_state.jokers.joker_count; i++) joker_apply_round_targets(&g_game_state.jokers.jokers[i]);
 }
 
 int get_scoring_card_index(int n)
@@ -1125,7 +1117,7 @@ bool automated_event_score()
             case JOKER_TYPE_BLOODSTONE:
                 if (game_util_is_card_suit(g_game_state.played_hand.cards[AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD)], CARD_SUIT_HEARTS) && roll_chance("bloodstone", 3))
                 {
-                    AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 150, 0, AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD), EVENT_CARD_LOCATION_PLAYED, AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD))
+                    AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 200, 0, AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD), EVENT_CARD_LOCATION_PLAYED, AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD))
                 }
                 break;
             case JOKER_TYPE_ARROWHEAD:
@@ -2347,7 +2339,6 @@ bool automated_event_score()
         {
             g_game_state.stats.unused_discards_total += g_game_state.current_discards;
             stake_end_of_round_jokers(&g_game_state);
-            draw_round_targets();
             if (g_game_state.blind > GAME_BLIND_LARGE)
             {
                 deck_on_boss_defeat(&g_game_state);
@@ -2868,12 +2859,14 @@ bool automated_event_buy_joker()
 
         if (AUTO_EVENT_VAL(0) == INPUT_FOCUSED_ZONE_SHOP_SINGLES)
         {
+            g_game_state.shop.items[g_game_state.highlighted_item].info.joker.sort_id = g_seedrun.shop_sort_id[g_game_state.highlighted_item];
             game_add_joker(&(g_game_state.shop.items[g_game_state.highlighted_item].info.joker));
             g_game_state.shop.items[g_game_state.highlighted_item].available = false;
             g_game_state.shop.item_count--;
         }
         else if (AUTO_EVENT_VAL(0) == INPUT_FOCUSED_ZONE_BOOSTER_ITEMS)
         {
+            g_game_state.shop.booster_items[g_game_state.highlighted_item].info.joker.sort_id = g_seedrun.pack_sort_id[g_game_state.highlighted_item];
             game_add_joker(&(g_game_state.shop.booster_items[g_game_state.highlighted_item].info.joker));
             g_game_state.shop.booster_items[g_game_state.highlighted_item].available = false;
             g_game_state.shop.booster_item_count--;
@@ -2931,6 +2924,7 @@ bool automated_event_buy_consumable()
         g_game_state.input_focused_zone = -1;
 
         g_game_state.consumables.items[g_game_state.consumables.item_count].type = g_game_state.shop.items[g_game_state.highlighted_item].type;
+        g_game_state.consumables.items[g_game_state.consumables.item_count].sort_id = g_seedrun.shop_sort_id[g_game_state.highlighted_item];
         g_game_state.consumables.items[g_game_state.consumables.item_count].planet = g_game_state.shop.items[g_game_state.highlighted_item].info.planet;
         g_game_state.consumables.items[g_game_state.consumables.item_count].tarot = g_game_state.shop.items[g_game_state.highlighted_item].info.tarot;
         g_game_state.consumables.items[g_game_state.consumables.item_count].spectral = g_game_state.shop.items[g_game_state.highlighted_item].info.spectral;
@@ -3049,7 +3043,6 @@ bool automated_event_sell_joker()
         {
             g_game_state.stats.unused_discards_total += g_game_state.current_discards;
             stake_end_of_round_jokers(&g_game_state);
-            draw_round_targets();
             if (g_game_state.blind > GAME_BLIND_LARGE)
             {
                 deck_on_boss_defeat(&g_game_state);
@@ -3566,7 +3559,7 @@ bool automated_event_use_tarot()
 
                     if (possible_jokers_count > 0)
                     {
-                        int joker_index = joker_pick_slot("wheel_of_fortune", possible_jokers, possible_jokers_count);
+                        int joker_index = joker_pick_slot("wheel_of_fortune", &g_game_state.jokers, possible_jokers, possible_jokers_count);
                         struct Joker *joker = &(g_game_state.jokers.jokers[joker_index]);
                         joker->edition = spectral_poll_guaranteed_edition("wheel_of_fortune");
                         event_add_shake_item(&(joker->draw), 20);
@@ -3848,6 +3841,7 @@ bool automated_event_use_tarot()
             {
                 if (game_util_has_room_in_consumables())
                 {
+                    g_game_state.consumables.items[g_game_state.consumables.item_count].sort_id = seedrun_new_sort_id();
                     if (g_game_state.last_used_consumable_item_type == ITEM_TYPE_TAROT)
                     {
                         g_game_state.consumables.items[g_game_state.consumables.item_count].type = ITEM_TYPE_TAROT;

@@ -268,8 +268,6 @@ void game_add_card_to_hand(struct Card *card);
 
 void game_add_joker(struct Joker *joker);
 void game_add_new_joker(int type);
-void game_add_random_tarot_consumable();
-void game_add_random_spectral_consumable();
 void game_level_up_poker_hand(int poker_hand);
 
 // GAME INPUT

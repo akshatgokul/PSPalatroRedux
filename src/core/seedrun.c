@@ -336,6 +336,14 @@ static void apply_challenge(BalaState *st, const struct ChallengeDef *ch)
     }
 }
 
+int seedrun_new_sort_id(void) { return ++g_seedrun.next_sort_id; }
+
+void seedrun_number_cards(const struct GameState *state)
+{
+    for (int i = 0; i < state->all_cards.card_count; i++)
+        if (g_seedrun.card_sort_id[i] == 0) g_seedrun.card_sort_id[i] = seedrun_new_sort_id();
+}
+
 BalaState *seedrun_state(const struct GameState *state)
 {
     BalaState *st = &s_state;
@@ -382,8 +390,7 @@ BalaState *seedrun_state(const struct GameState *state)
     for (int i = 0; i < state->active_tag_count; i++)
         st->tags[st->tag_count++] = (BalaTag){ .tag = TAG_ID[state->active_tags[i].type] };
 
-    for (int i = 0; i < state->all_cards.card_count; i++)
-        if (g_seedrun.card_sort_id[i] == 0) g_seedrun.card_sort_id[i] = ++g_seedrun.next_sort_id;
+    seedrun_number_cards(state);
     st->next_sort_id = g_seedrun.next_sort_id;
     for (int i = 0; i < state->full_deck.card_count; i++)
     {
@@ -485,6 +492,7 @@ void seedrun_start(struct GameState *state, const char *seed)
     }
     keep_deck_order(state, st);
     keep_round_targets(st);
+    for (int i = 0; i < state->consumables.item_count; i++) state->consumables.items[i].sort_id = seedrun_new_sort_id();
     seedrun_enter_blind_select(state);
 }
 

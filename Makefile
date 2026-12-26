@@ -27,6 +27,7 @@ OBJS = src/main.o \
        src/core/ljrng.o \
        src/core/balapool.o \
        src/core/pool_data.o \
+       src/core/seedrun.o \
        src/core/hands.o \
        src/core/format.o \
        src/core/shop.o \
@@ -50,7 +51,7 @@ OBJS = src/main.o \
 # Shown on the boot screen. The build is reproducible (no __DATE__, fixed /work path in Docker):
 # scripts/build_hash.sh builds twice and checks both EBOOT.PBP give one sha256.
 VERSION = 1.4.0
-CFLAGS = -Wall -Wno-unused-label -G0 -Ofast -DPSPALATRO_VERSION=\"$(VERSION)\"
+CFLAGS = -Wall -Wno-unused-label -G0 -Ofast -Isrc -DPSPALATRO_VERSION=\"$(VERSION)\"
 ifeq ($(DEBUG),1)
 CFLAGS += -DDEBUG
 endif
@@ -65,8 +66,8 @@ CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
 ASFLAGS = $(CFLAGS)
 
 # Seed parity needs IEEE-exact doubles: -Ofast reorders them and changes every roll.
-PARITY_CFLAGS = -O2 -fno-fast-math -ffp-contract=off -Isrc
-src/core/ljrng.o src/core/balapool.o src/core/pool_data.o: CFLAGS += $(PARITY_CFLAGS)
+PARITY_CFLAGS = -O2 -fno-fast-math -ffp-contract=off
+src/core/ljrng.o src/core/balapool.o src/core/pool_data.o src/core/seedrun.o: CFLAGS += $(PARITY_CFLAGS)
 
 LIBDIR =
 LIBS = -lpspgum -lpspgu -lpspdmac -lpsppower -lpspaudiolib -lpspaudio -lpsputility -lvorbisenc -lvorbisfile -lvorbis -logg -lzip -lz -lbz2 -llzma -lmbedcrypto

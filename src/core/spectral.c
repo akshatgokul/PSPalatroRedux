@@ -1,6 +1,7 @@
 #include "spectral.h"
 #include "jokers.h"
 #include "ljrng.h"
+#include "seedrun.h"
 #include "rng.h"
 #include "decks.h"
 
@@ -75,7 +76,7 @@ static int random_editionless_joker(const struct GameState *gs, const char *key)
         if (gs->jokers.jokers[i].edition == CARD_EDITION_BASE) pool[count++] = i;
     }
     if (count == 0) return -1;
-    return joker_pick_slot(key, pool, count);
+    return joker_pick_slot(key, &gs->jokers, pool, count);
 }
 
 // Destroy every non-Eternal joker except `keep` (Ankh/Hex).
@@ -143,7 +144,7 @@ static void use_destroy_and_create(struct GameState *gs, int type, struct Spectr
     // {'S','H','D','C'} in every create event (card.lua:1268)
     static const uint8_t suits[4] = { CARD_SUIT_SPADES, CARD_SUIT_HEARTS, CARD_SUIT_DIAMONDS, CARD_SUIT_CLUBS };
     struct Card *cards[MAX_CARDS];
-    int hand_count = joker_sorted_cards(&gs->hand, false, cards);
+    int hand_count = joker_sorted_cards(gs, &gs->hand, cards);
     destroy_hand_card(gs, cards[pseudorandom_index("random_destroy", hand_count)], res);
 
     const char *key = type == SPECTRAL_TYPE_FAMILIAR ? "familiar_create" : type == SPECTRAL_TYPE_GRIM ? "grim_create" : "incantation_create";
@@ -223,7 +224,7 @@ void spectral_use(struct GameState *gs, int type, struct SpectralResult *res)
         {
             struct Card *pool[MAX_CARDS];
             int order[MAX_CARDS];
-            int count = joker_sorted_cards(&gs->hand, false, pool);
+            int count = joker_sorted_cards(gs, &gs->hand, pool);
             for (int i = 0; i < count; i++) order[i] = i;
             pseudoshuffle_int(order, count, pseudoseed("immolate"));
             int destroy = MIN(SPECTRAL_MAX_DESTROYED, count);
@@ -235,8 +236,9 @@ void spectral_use(struct GameState *gs, int type, struct SpectralResult *res)
         {
             int slots[MAX_JOKERS];
             for (int i = 0; i < gs->jokers.joker_count; i++) slots[i] = i;
-            int chosen = joker_pick_slot("ankh_choice", slots, gs->jokers.joker_count);
+            int chosen = joker_pick_slot("ankh_choice", &gs->jokers, slots, gs->jokers.joker_count);
             struct Joker copy = gs->jokers.jokers[chosen];
+            copy.sort_id = seedrun_new_sort_id();
             keep_only_joker(gs, chosen);
             // the copy never keeps Negative
             if (copy.edition == CARD_EDITION_NEGATIVE) copy.edition = CARD_EDITION_BASE;

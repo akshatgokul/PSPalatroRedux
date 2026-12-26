@@ -362,11 +362,13 @@ static void write_core(SaveCursor *c, const struct GameState *state)
         cur_w32(c, (uint32_t)joker->param2);
         cur_w32(c, (uint32_t)joker->value);
         cur_w32(c, (uint32_t)joker->sell_bonus);
+        cur_w32(c, (uint32_t)joker->sort_id);
     }
 
     for (int i = 0; i < state->consumables.item_count && i < MAX_CONSUMABLES; i++)
     {
         cur_w32(c, (uint32_t)state->consumables.items[i].type);
+        cur_w32(c, (uint32_t)state->consumables.items[i].sort_id);
         cur_w8(c, state->consumables.items[i].planet.type);
         cur_w32(c, (uint32_t)state->consumables.items[i].planet.edition);
         cur_w32(c, (uint32_t)state->consumables.items[i].planet.sell_bonus);
@@ -397,6 +399,7 @@ static void write_core(SaveCursor *c, const struct GameState *state)
 
     cur_w32(c, (uint32_t)state->last_used_consumable_item_type);
     cur_w32(c, (uint32_t)state->last_used_consumable_tarot_planet_type);
+    cur_w32(c, (uint32_t)state->tarots_used);
 
     cur_w32(c, (uint32_t)state->stats.cards_played);
     cur_w32(c, (uint32_t)state->stats.cards_discarded);
@@ -950,12 +953,14 @@ static bool deserialize_checked(struct GameState *state, const uint8_t *buffer, 
         joker->value = (int)v;
         if (!cur_r32(c, &v)) return false;
         joker->sell_bonus = (int)v;
+        READ_U32(joker->sort_id);
     }
 
     for (int i = 0; i < state->consumables.item_count; i++)
     {
         if (!cur_r32(c, &v)) return false;
         state->consumables.items[i].type = (enum ItemType)v;
+        READ_U32(state->consumables.items[i].sort_id);
         uint8_t type8;
         if (!cur_r8(c, &type8)) return false;
         state->consumables.items[i].planet.type = type8;
@@ -1012,6 +1017,7 @@ static bool deserialize_checked(struct GameState *state, const uint8_t *buffer, 
 
     READ_U32(state->last_used_consumable_item_type);
     READ_U32(state->last_used_consumable_tarot_planet_type);
+    READ_U32(state->tarots_used);
 
     READ_U32(state->stats.cards_played);
     READ_U32(state->stats.cards_discarded);

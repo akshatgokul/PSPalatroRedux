@@ -4,6 +4,7 @@
 #include "../src/core/stakes.h"
 #include "../src/core/spectral.h"
 #include "../src/core/blinds.h"
+#include "../src/core/jokers.h"
 #include "../src/core/rng.h"
 #include "../src/core/seedrun.h"
 
@@ -89,9 +90,9 @@ int test_stakes(void)
     TEST_ASSERT_EQ_INT(st_gs.base_hand_size, 8);
     TEST_ASSERT(strstr(stake_get_def(STAKE_ORANGE)->description, "Perishable") != NULL);
 
-    // Gold Stake (1.0.1f): Rental stickers, hand size unchanged, cumulative Orange/Purple/Blue/Black/Green/Red
+    // Gold Stake: -1 hand size (1.0.0n) and Rental stickers (1.0.1f), cumulative Orange/Purple/Blue/Black/Green/Red
     st_reset(STAKE_GOLD);
-    TEST_ASSERT_EQ_INT(st_gs.base_hand_size, 8);
+    TEST_ASSERT_EQ_INT(st_gs.base_hand_size, 7);
     TEST_ASSERT_EQ_INT(st_gs.total_discards, 2);
     TEST_ASSERT_EQ_INT(st_gs.ante_score_scaling, 2);
     TEST_ASSERT_EQ_INT(stake_small_blind_reward(STAKE_GOLD), 0);
@@ -232,33 +233,17 @@ int test_stakes(void)
         }
         TEST_ASSERT(eternal_found >= 2);
 
-        // Madness: gains +X0.5 Mult on Small/Big Blind, ignores Boss Blind, never destroys Eternal
+        // Madness never picks itself or an Eternal Joker
         st_reset(STAKE_BLACK);
         st_gs.jokers.joker_count = 3;
         st_gs.jokers.jokers[0].type = JOKER_TYPE_MADNESS;
-        st_gs.jokers.jokers[0].param1 = 100;
         st_gs.jokers.jokers[1].type = JOKER_TYPE_BLUEPRINT;
         st_gs.jokers.jokers[1].eternal = true;
         st_gs.jokers.jokers[2].type = JOKER_TYPE_JOKER;
         st_gs.jokers.jokers[2].eternal = false;
-
-        // Boss blind -> does nothing
-        TEST_ASSERT_EQ_INT(stake_madness_on_select_blind(&st_gs, 0, true), -1);
-        TEST_ASSERT_EQ_INT(st_gs.jokers.jokers[0].param1, 100);
-        TEST_ASSERT_EQ_INT(st_gs.jokers.joker_count, 3);
-
-        // Small blind -> +50 (+X0.5), destroys non-Eternal Joker [2]
-        int destroyed = stake_madness_on_select_blind(&st_gs, 0, false);
-        TEST_ASSERT_EQ_INT(destroyed, 2);
-        TEST_ASSERT_EQ_INT(st_gs.jokers.jokers[0].param1, 150);
-        TEST_ASSERT_EQ_INT(st_gs.jokers.joker_count, 2);
-        TEST_ASSERT_EQ_INT(st_gs.jokers.jokers[1].type, JOKER_TYPE_BLUEPRINT);
-
-        // Next Small blind: only Eternal left -> still scales +X0.5, destroys nothing
-        destroyed = stake_madness_on_select_blind(&st_gs, 0, false);
-        TEST_ASSERT_EQ_INT(destroyed, -1);
-        TEST_ASSERT_EQ_INT(st_gs.jokers.jokers[0].param1, 200);
-        TEST_ASSERT_EQ_INT(st_gs.jokers.joker_count, 2);
+        TEST_ASSERT_EQ_INT(joker_madness_pick(&st_gs.jokers, 0), 2);
+        st_gs.jokers.joker_count = 2;
+        TEST_ASSERT_EQ_INT(joker_madness_pick(&st_gs.jokers, 0), -1);
     }
 
     // 5. Perishable: 5-round countdown, debuffed at 0, stays debuffed across blind start/defeat

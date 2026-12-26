@@ -6,10 +6,16 @@
 #define main pools_replay_main
 #include "parity/pools/replay.c"
 #undef main
+#define main pools_limits_main
+#include "parity/pools/limits.c"
+#undef main
 
 #include <dirent.h>
 #include "global.h"
 #include "core/blinds.h"
+#define main rolls_pools_main
+#include "parity/rolls/pools.c"
+#undef main
 #include "tests.h"
 
 extern int g_automated_event_stack_pos;
@@ -219,8 +225,6 @@ static void port_run_start(const Json *ev)
     check_info(ev);
     check_shuffle(ev);
     check_orbital();
-    // A rule, not a draw: in the oracle's 1.0.0n the Gold Stake takes 1 hand size away, in the port (1.0.1f) it does not.
-    if (g->selected_stake == STAKE_GOLD) g->base_hand_size--;
 }
 
 static void port_round_end(const Json *ev)
@@ -261,7 +265,7 @@ static void port_shop(const Json *ev)
     check_shuffle(ev);
 }
 
-// The extra moves of parity/pools/states.lua (plans double and endless).
+// The extra moves of parity/pools/states.lua (plans double, vouchers and endless).
 static bool s_plan;
 
 static void port_op(const Json *ev)
@@ -305,7 +309,7 @@ static void port_event(const Json *ev)
     const char *name = str(ev, "ev");
     if (strcmp(name, "run_start") == 0)
     {
-        s_plan = strcmp(str(ev, "variant"), "double") == 0 || strcmp(str(ev, "variant"), "endless") == 0;
+        s_plan = strcmp(str(ev, "variant"), "base") != 0 && strcmp(str(ev, "variant"), "skip") != 0;
         port_run_start(ev);
     }
     else if (strcmp(name, "op") == 0) port_op(ev);
@@ -426,13 +430,36 @@ static void play_file(const char *dir, const char *name)
 }
 
 // Bought cards and vouchers, piles of tags, and an endless run to ante 42. The *_states files are left out:
-// they ban and lock cards in ways the port cannot, and so is *_vouchers: 11 vouchers on sale, the port has room
-// for MAX_SHOP_VOUCHERS. pools/run.sh replays those through balapool.
+// they ban and lock cards in ways the port cannot, t_balapool replays those.
 static void t_purchases(void)
 {
     TEST_CASE();
     play_file("parity/pools/golden/", "ABCD1234_b_red_s1_double.jsonl");
     play_file("parity/pools/golden/", "ABCD1234_b_red_s1_endless.jsonl");
+    play_file("parity/pools/golden/", "ABCD1234_b_red_s1_vouchers.jsonl");
+}
+
+// What the port itself cannot reach: every branch of core/balapool on its own, and its limits (as pools/run.sh)
+static void t_balapool(void)
+{
+    static const char *const names[] = { "7LB2WVPK_b_zodiac_s4", "ABCD1234_b_red_s1", "K9QF7M3X_b_abandoned_s8", "PSPARITY_b_checkered_s5",
+        "TESTSEED_b_erratic_s8", "UV6E2YRB_b_magic_s4", "ZZZZZZZZ_b_ghost_s1" };
+    TEST_CASE();
+    g_trace = tmpfile();
+    TEST_ASSERT(g_trace != NULL);
+    if (g_trace == NULL) return;
+    bala_set_trace(g_trace);
+    for (int i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++)
+    {
+        char path[120];
+        snprintf(path, sizeof(path), "parity/pools/golden/%s_states.jsonl", names[i]);
+        TEST_ASSERT(replay_file(in_tests(path)));
+    }
+    bala_set_trace(NULL);
+    fclose(g_trace);
+    TEST_ASSERT_EQ_INT(pools_limits_main(), 0);
+    game_new_run(DECK_RED, STAKE_WHITE, "POOLS");
+    TEST_ASSERT_EQ_INT(rolls_pools_main(), 0);      // core/jokers.c draws like core/balapool.c
 }
 
 static void t_golden_files(void)
@@ -480,6 +507,7 @@ int test_seedparity(void)
         {
             t_golden_files();
             t_purchases();
+            t_balapool();
             t_notices_changes();
         }
         else TEST_ASSERT(!"bad JSON in a golden file");

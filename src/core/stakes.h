@@ -71,11 +71,6 @@ int stake_joker_sell_price(const struct Joker *joker, int discount_percent);
 // Returns total dollars deducted by Rental Jokers.
 int stake_end_of_round_jokers(struct GameState *state);
 
-// Madness Joker select-blind trigger (not on Boss Blinds):
-// Gains +X0.5 Mult (param1 += 50) and destroys 1 random other non-Eternal Joker.
-// Returns the destroyed joker's original index, or -1 if none destroyed / boss blind.
-int stake_madness_on_select_blind(struct GameState *state, int madness_index, bool is_boss);
-
 // Endless mode (vanilla get_blind_amount). Ante 0 and below = 100; antes 1-8
 // use the per-stake table; ante 9+ uses a*(1.6+(0.75*c)^d)^c with c = ante-8,
 // d = 1+0.2*c, a = the ante-8 value, floored and truncated to 2 significant digits.

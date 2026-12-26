@@ -18,7 +18,7 @@ const struct StakeDef g_stake_defs[STAKE_COUNT] = {
     { STAKE_BLUE,   "Blue Stake",   "-1 Discard",                                         0xFFFF9D00u },
     { STAKE_PURPLE, "Purple Stake", "Required score scales faster for each Ante",         0xFF9C557Bu },
     { STAKE_ORANGE, "Orange Stake", "Shop can have Perishable Jokers",                    0xFF0098FFu },
-    { STAKE_GOLD,   "Gold Stake",   "Shop can have Rental Jokers",                        0xFF49B3EFu },
+    { STAKE_GOLD,   "Gold Stake",   "-1 hand size, Rental Jokers",                        0xFF49B3EFu },
 };
 
 const struct StakeDef *stake_get_def(int stake)
@@ -73,7 +73,7 @@ void stake_apply_to_run(struct GameState *state)
         state->total_discards = MAX(0, state->total_discards - 1);
     }
 
-    // 1.0.1f: Gold Stake no longer reduces hand size. Rental stickers replace it.
+    if (state->selected_stake >= STAKE_GOLD) state->base_hand_size--;   // balatro_src/game.lua:2005
 }
 
 bool stake_joker_eternal_compat(int joker_type)
@@ -220,43 +220,6 @@ int stake_end_of_round_jokers(struct GameState *state)
     }
 
     return rental_total;
-}
-
-int stake_madness_on_select_blind(struct GameState *state, int madness_index, bool is_boss)
-{
-    if (is_boss) return -1;
-    if (madness_index < 0 || madness_index >= state->jokers.joker_count) return -1;
-
-    struct Joker *madness = &state->jokers.jokers[madness_index];
-    if (madness->debuffed) return -1;
-
-    // Madness always scales +X0.5 Mult (x100 = +50) on Small/Big Blind, even if no victim exists
-    madness->param1 += 50;
-
-    int candidates[MAX_JOKERS];
-    int count = 0;
-    for (int i = 0; i < state->jokers.joker_count; i++)
-    {
-        if (i == madness_index) continue;
-        if (stake_joker_can_destroy(&state->jokers.jokers[i]))
-        {
-            candidates[count++] = i;
-        }
-    }
-
-    if (count == 0) return -1;
-
-    int victim = candidates[rng_range(RNG_STREAM_EVENT, 0, count - 1)];
-    if (state->jokers.jokers[victim].edition == CARD_EDITION_NEGATIVE && state->jokers.negative_count > 0)
-    {
-        state->jokers.negative_count--;
-    }
-    for (int j = victim + 1; j < state->jokers.joker_count; j++)
-    {
-        state->jokers.jokers[j - 1] = state->jokers.jokers[j];
-    }
-    state->jokers.joker_count--;
-    return victim;
 }
 
 // ---------- endless curve ----------

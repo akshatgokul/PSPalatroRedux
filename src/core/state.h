@@ -344,6 +344,8 @@ struct Joker
     uint8_t type;
     uint8_t edition;
 
+    int sort_id;                // creation order (seedrun_new_sort_id); seeded picks sort by it
+
     int param1;
     int param2;                 // second counter (Yorick discards left, Castle suit); see core/jokers.h
 
@@ -532,7 +534,6 @@ struct BoosterPackType
 
 extern struct BoosterPackType g_booster_types[BOOSTER_PACK_TYPE_COUNT][BOOSTER_PACK_SIZE_COUNT][BOOSTER_PACK_MAX_IMAGES];
 extern double g_booster_packs_weights[BOOSTER_PACK_TYPE_COUNT][BOOSTER_PACK_SIZE_COUNT];
-extern double g_booster_packs_weights_total;
 
 #define GAME_STAGE_BLINDS   0
 #define GAME_STAGE_INGAME   1
@@ -658,6 +659,7 @@ struct Consumables
 {
     struct ConsumableItem {
         enum ItemType type;
+        int sort_id;            // see struct Joker
         struct Planet planet;
         struct Tarot tarot;
         struct Spectral spectral;
@@ -666,7 +668,7 @@ struct Consumables
 };
 
 #define MAX_BOOSTERS    30
-#define MAX_SHOP_VOUCHERS 8
+#define MAX_SHOP_VOUCHERS 32
 #define VOUCHER_TYPE_COUNT 32
 #define TAG_TYPE_COUNT 24
 #define DECK_TYPE_COUNT 15

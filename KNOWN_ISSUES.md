@@ -17,7 +17,15 @@ listed here aims to match the game and the
 - **To the Moon** raises the interest rate by $1 per copy and pays through the
   Interest row.
 - **Rocket** starts at $1 and gains $2 per Boss Blind defeated.
-- **8 Ball** makes a Tarot on 1 in 4 scored 8s, and Magician enhances 2 cards.
+- **Seeds** give the draws of v1.0.0n, so what decides a draw follows that
+  version instead: joker rarities, 8 Ball (two or more played 8s make a
+  Planet), Gros Michel (1 in 4), Bloodstone (1 in 3 for X2), Vagabond ($3 or
+  less), Madness (every Blind), To Do List (new hand after a payout) and the
+  Gold Stake (-1 hand size). Prices, Perishable and Rental stay 1.0.1f.
+- **Seed differences left.** Opening the collection does not roll To Do List
+  hands. With every voucher owned the shop offers none, where the game offers
+  Blank again.
+- **Magician** enhances 2 cards.
 - **"Up to N" Tarots** (Empress, Hierophant, Strength, Hanged Man, Star, Moon,
   Sun, World) accept 1 to N selected cards.
 - **Score display** shows comma-grouped integers below 1e11 and `1.23e12`
@@ -38,7 +46,7 @@ listed here aims to match the game and the
   transition) the last checkpoint stands, so you can lose the actions since
   then.
 - A finished run deletes the save.
-- Saves older than format v6 are refused and Continue is greyed out. A corrupt
+- Saves older than format v9 are refused and Continue is greyed out. A corrupt
   save is detected by its checksum and removed when Continue fails. A save
   written by a newer version of the game is kept and left untouched.
 - **Profiles.** The title screen switches between three profiles, P1 to P3 (Triangle, or the box at the bottom left).

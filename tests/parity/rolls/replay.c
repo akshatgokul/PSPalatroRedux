@@ -250,6 +250,8 @@ static void load_cards(const Json *before)
         items[j] = it;
     }
     g_game_state.all_cards.card_count = (uint16_t)count;
+    memset(g_seedrun.card_sort_id, 0, sizeof(g_seedrun.card_sort_id));
+    for (int i = 0; i < count; i++) g_seedrun.card_sort_id[i] = items[i].id;
     g_id_count = count;
     g_game_state.full_deck.card_count = g_game_state.current_deck.card_count = 0;
     g_game_state.hand.card_count = g_game_state.played_hand.card_count = 0;
@@ -296,6 +298,7 @@ static void load_state(const Json *root, const Json *before)
 
     load_cards(before);
     s->ante = num(before, "ante");
+    g_seedrun.next_sort_id = 1000000;      // above every id of the golden files
     s->base_hand_size = num(before, "hand_size");
     s->wealth = num(before, "dollars");
     s->current_hands = num(before, "hands_left");
@@ -323,7 +326,8 @@ static void load_state(const Json *root, const Json *before)
     {
         Item it = parse_item(c->str);
         negative += it.edition == CARD_EDITION_NEGATIVE;
-        s->consumables.items[s->consumables.item_count++] = make_consumable(&it);
+        s->consumables.items[s->consumables.item_count] = make_consumable(&it);
+        s->consumables.items[s->consumables.item_count++].sort_id = it.id;
     }
     s->consumable_slots = num(before, "consumable_slots") - negative;   // the game's limit includes Negative cards
 
@@ -338,6 +342,7 @@ static void load_state(const Json *root, const Json *before)
         j.type = (uint8_t)(center_of(it.name, it.len) - BC_J_JOKER);
         j.edition = (uint8_t)it.edition;
         j.eternal = it.eternal;
+        j.sort_id = it.id;
         g_joker_ids[s->jokers.joker_count] = it.id;
         game_add_joker(&j);
         struct Joker *added = &s->jokers.jokers[s->jokers.joker_count - 1];
@@ -395,11 +400,14 @@ static void load_state(const Json *root, const Json *before)
     }
 
     const char *idol = str(before, "idol"), *rank = strchr(idol, '_');
-    g_joker_round_targets.idol_suit = (uint8_t)FIND(g_suit, idol, (int)(rank - idol));
-    g_joker_round_targets.idol_rank = (uint8_t)FIND(g_rank, rank + 1, (int)strlen(rank + 1));
-    g_joker_round_targets.mail_rank = (uint8_t)FIND(g_rank, str(before, "mail"), (int)strlen(str(before, "mail")));
-    g_joker_round_targets.ancient_suit = (uint8_t)FIND(g_suit, str(before, "ancient"), (int)strlen(str(before, "ancient")));
-    g_joker_round_targets.castle_suit = (uint8_t)FIND(g_suit, str(before, "castle"), (int)strlen(str(before, "castle")));
+    struct Card card = { .suit = (uint8_t)FIND(g_suit, idol, (int)(rank - idol)), .rank = (uint8_t)FIND(g_rank, rank + 1, (int)strlen(rank + 1)) };
+    g_seedrun.idol_front = (int8_t)seedrun_card_front(&card);
+    card.rank = (uint8_t)FIND(g_rank, str(before, "mail"), (int)strlen(str(before, "mail")));
+    g_seedrun.mail_front = (int8_t)seedrun_card_front(&card);
+    card.suit = (uint8_t)FIND(g_suit, str(before, "castle"), (int)strlen(str(before, "castle")));
+    g_seedrun.castle_front = (int8_t)seedrun_card_front(&card);
+    g_seedrun.ancient_suit = str(before, "ancient")[0];
+    g_seedrun.round_open = s->stage == GAME_STAGE_INGAME;
 
     pr_set_seed(str(root, "seed"));
     for (const Json *k = get(root, "key_state")->child; k; k = k->next) pr_key_set(k->key, k->num);
@@ -449,25 +457,7 @@ static void settle(bool (*stop)(void))
     }
 }
 
-static bool round_started(void) { return g_game_state.stage == GAME_STAGE_INGAME; }
 static bool pack_opened(void) { return g_game_state.stage == GAME_STAGE_SHOP && g_game_state.sub_stage != GAME_SUBSTAGE_SHOP_MAIN; }
-
-// The deck shuffle of the round start is the flow track's: do it here, so the right cards are drawn
-static void shuffle_like_the_game(void)
-{
-    char key[16];
-    snprintf(key, sizeof(key), "nr%d", g_game_state.ante);
-    double val;
-    const char *k;
-    for (int i = 0; i < pr_key_count(); i++) if (pr_key_at(i, &k, &val) && strcmp(k, key) == 0) return;     // game.c does it itself
-    static struct Card *cards[MAX_CARDS];
-    static int order[MAX_CARDS];
-    int count = joker_sorted_cards(&g_game_state.full_deck, false, cards);
-    for (int i = 0; i < count; i++) order[i] = i;
-    pseudoshuffle_int(order, count, pseudoseed(key));
-    for (int i = 0; i < count; i++) g_game_state.current_deck.cards[i] = cards[order[i]];
-    g_game_state.current_deck.card_count = (uint16_t)count;
-}
 
 static void do_action(const Json *root, const Json *action)
 {
@@ -513,8 +503,6 @@ static void do_action(const Json *root, const Json *action)
     else if (strcmp(type, "select_blind") == 0)
     {
         automated_event_set(AUTOMATED_EVENT_SELECT_BLIND, 0);
-        settle(round_started);
-        shuffle_like_the_game();
         settle(NULL);
     }
     else if (strcmp(type, "open_pack") == 0)
@@ -674,17 +662,6 @@ static const Json *after_field(const Json *root, const char *field)
     return a ? a : get(get(root, "before"), field);
 }
 
-static int count_effects(const Json *root, const char *joker)
-{
-    int n = 0;
-    for (const Json *e = get(root, "effects")->child; e; e = e->next)
-    {
-        const char *by = strchr(str(e, "by"), ':');
-        if (by && strcmp(by + 1, joker) == 0) n++;
-    }
-    return n;
-}
-
 static void compare_outcome(const Json *root)
 {
     struct GameState *s = &g_game_state;
@@ -719,21 +696,26 @@ static void compare_outcome(const Json *root)
         if (!c || strcmp(strchr(c->str, ':') + 1, got) != 0) { fail("consumable %d: port %s, game %s", i + 1, got, c ? c->str : "nothing"); return; }
     }
 
-    char idol[24];
-    const struct JokerRoundTargets *t = &g_joker_round_targets;
-    snprintf(idol, sizeof(idol), "%s_%s", g_suit[t->idol_suit], g_rank[t->idol_rank]);
-    if (strcmp(idol, after_field(root, "idol")->str) != 0) fail("Idol: port %s, game %s", idol, after_field(root, "idol")->str);
-    if (strcmp(g_rank[t->mail_rank], after_field(root, "mail")->str) != 0) fail("Mail: port %s, game %s", g_rank[t->mail_rank], after_field(root, "mail")->str);
-    if (strcmp(g_suit[t->ancient_suit], after_field(root, "ancient")->str) != 0) fail("Ancient: port %s, game %s", g_suit[t->ancient_suit], after_field(root, "ancient")->str);
-    if (strcmp(g_suit[t->castle_suit], after_field(root, "castle")->str) != 0) fail("Castle: port %s, game %s", g_suit[t->castle_suit], after_field(root, "castle")->str);
+    // the round's targets, as the jokers that use them see them
+    struct Joker idol = { .type = JOKER_TYPE_THE_IDOL }, mail = { .type = JOKER_TYPE_MAIL_IN_REBATE },
+                 ancient = { .type = JOKER_TYPE_ANCIENT_JOKER }, castle = { .type = JOKER_TYPE_CASTLE };
+    game_init_joker(&idol);
+    game_init_joker(&mail);
+    game_init_joker(&ancient);
+    game_init_joker(&castle);
+    char idol_name[24];
+    snprintf(idol_name, sizeof(idol_name), "%s_%s", g_suit[idol.param1 % 4], g_rank[idol.param1 / 4]);
+    if (strcmp(idol_name, after_field(root, "idol")->str) != 0) fail("Idol: port %s, game %s", idol_name, after_field(root, "idol")->str);
+    if (strcmp(g_rank[mail.param1], after_field(root, "mail")->str) != 0) fail("Mail: port %s, game %s", g_rank[mail.param1], after_field(root, "mail")->str);
+    if (strcmp(g_suit[ancient.param1], after_field(root, "ancient")->str) != 0) fail("Ancient: port %s, game %s", g_suit[ancient.param1], after_field(root, "ancient")->str);
+    if (strcmp(g_suit[castle.param2], after_field(root, "castle")->str) != 0) fail("Castle: port %s, game %s", g_suit[castle.param2], after_field(root, "castle")->str);
 
     // money and chips, only where a roll decides them (other numbers may be 1.0.1f balance)
     if (strncmp(site, "lucky", 5) == 0 || strcmp(site, "business") == 0 || strcmp(site, "parking") == 0 || strcmp(site, "combo") == 0)
         if (s->wealth != (int)after_field(root, "dollars")->num) fail("money: port %d, game %d", s->wealth, (int)after_field(root, "dollars")->num);
     if (strcmp(type, "play") == 0 && (strncmp(site, "lucky", 5) == 0 || strcmp(site, "misprint") == 0 || strcmp(site, "bloodstone") == 0 || strcmp(site, "space") == 0))
     {
-        // Bloodstone pays X1.5 (1.0.1f) in the port and X2 in 1.0.0n: scale, so the number of hits still shows
-        double want = after_field(root, "chips")->num * pow(0.75, count_effects(root, "j_bloodstone")), got = s->score + 1e12;
+        double want = after_field(root, "chips")->num, got = s->score + 1e12;
         if (fabs(got - want) > 1.0) fail("chips: port %g, game %g", got, want);
     }
     for (int h = 1; h < GAME_POKER_HAND_COUNT; h++)

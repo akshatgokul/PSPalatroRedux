@@ -176,7 +176,12 @@ void blind_on_start(struct GameState *state, bool smeared, bool pareidolia)
                         int count = state->jokers.joker_count;
                         pseudoseed("aajk");
                         pseudoseed("aajk");
-                        for (int i = 0; i < count; i++) order[i] = i;
+                        for (int i = 0; i < count; i++)
+                        {
+                            int j = i;
+                            for (; j > 0 && state->jokers.jokers[order[j - 1]].sort_id > state->jokers.jokers[i].sort_id; j--) order[j] = order[j - 1];
+                            order[j] = i;
+                        }
                         pseudoshuffle_int(order, count, pseudoseed("aajk"));
                         for (int i = 0; i < count; i++)
                         {
@@ -321,7 +326,7 @@ void blind_on_drawn_to_hand(struct GameState *state)
                     state->hand.cards[i]->selected = false;
                 }
                 struct Card *cards[MAX_CARDS];
-                int count = joker_sorted_cards(&state->hand, false, cards);
+                int count = joker_sorted_cards(state, &state->hand, cards);
                 struct Card *forced = cards[pseudorandom_index("cerulean_bell", count)];
                 forced->forced_selection = true;
                 forced->selected = true;
@@ -347,7 +352,7 @@ void blind_on_drawn_to_hand(struct GameState *state)
             }
             if (cand_count > 0)
             {
-                int pick = joker_pick_slot("crimson_heart", candidates, cand_count);
+                int pick = joker_pick_slot("crimson_heart", &state->jokers, candidates, cand_count);
                 state->jokers.jokers[pick].debuffed = true;
             }
         }
@@ -402,7 +407,7 @@ int blind_on_press_play(struct GameState *state, struct Card *hook_discarded_out
             for (int k = 0; k < 2 && state->hand.card_count > 0; k++)
             {
                 struct Card *cards[MAX_CARDS];
-                int count = joker_sorted_cards(&state->hand, false, cards);
+                int count = joker_sorted_cards(state, &state->hand, cards);
                 struct Card *c = cards[pseudorandom_index("hook", count)];
                 int idx = 0;
                 while (state->hand.cards[idx] != c) idx++;

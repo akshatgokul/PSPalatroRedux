@@ -19,12 +19,12 @@ helper call lines: 78 found / 78 classified / 0 missing (10 no roll, 15 definiti
 | Site | Function | Key | Type | Decides | Class | Proof |
 |---|---|---|---|---|---|---|
 | back.lua:222 | Back:apply_to_run | `'edition_deck'` | element | random editions on starting cards; needs a deck with config.edition and edition_count, and no deck in game.lua has them | BLOCKED | - |
-| blind.lua:197 | Blind:set_blind | `('aajk')` | shuffle | Amber Acorn: first of three shuffles of the face-down jokers (2+ jokers) | golden | amber_acorn (10) |
-| blind.lua:199 | Blind:set_blind | `('aajk')` | shuffle | Amber Acorn: second shuffle | golden | amber_acorn (10) |
-| blind.lua:201 | Blind:set_blind | `('aajk')` | shuffle | Amber Acorn: third shuffle, the final order | golden | amber_acorn (10) |
+| blind.lua:197 | Blind:set_blind | `('aajk')` | shuffle | Amber Acorn: first of three shuffles of the face-down jokers (2+ jokers) | golden | amber_acorn (10), reordered (5) |
+| blind.lua:199 | Blind:set_blind | `('aajk')` | shuffle | Amber Acorn: second shuffle | golden | amber_acorn (10), reordered (5) |
+| blind.lua:201 | Blind:set_blind | `('aajk')` | shuffle | Amber Acorn: third shuffle, the final order | golden | amber_acorn (10), reordered (5) |
 | blind.lua:475 | Blind:press_play | `'hook'` | element | The Hook: a held card to discard, rolled twice; the second list lacks the first card | golden | hook (35) |
 | blind.lua:583 | Blind:drawn_to_hand | `'cerulean_bell'` | element | Cerulean Bell: the card forced into the selection; only when no held card is forced | golden | cerulean_bell (15) |
-| blind.lua:594 | Blind:drawn_to_hand | `'crimson_heart'` | element | Crimson Heart: the joker to debuff; the currently debuffed one is excluded if there are 2+ | golden | crimson_heart (12) |
+| blind.lua:594 | Blind:drawn_to_hand | `'crimson_heart'` | element | Crimson Heart: the joker to debuff; the currently debuffed one is excluded if there are 2+ | golden | crimson_heart (12), reordered (5) |
 | blind.lua:608 | Blind:stay_flipped | `'wheel'` | float | The Wheel: card drawn face down if < probabilities.normal/7, once per card entering the hand | golden | wheel_blind (146) |
 | card.lua:310 | Card:set_ability | `(self.area and self.area.config.type == 'title') and 'false_to_do' or 'to_do'` | element | To Do List hand, on every construction (also copies by Ankh/Invisible Joker and the collection screen); "false_to_do" never happens: area is still nil in the constructor | golden | todo_create (20), ankh (5), invisible (5), +2 files |
 | card.lua:944 | Card:get_chip_mult | `'lucky_mult'` | float | Lucky Card +20 Mult if < probabilities.normal/5, per scoring and retrigger | golden | lucky_money (44), lucky_mult (44), combo (40) |
@@ -39,19 +39,19 @@ helper call lines: 78 found / 78 classified / 0 missing (10 no roll, 15 definiti
 | card.lua:1275 | Card:use_consumeable | `'incantation_create'` | element | Incantation: its suit (same key as the rank) | golden | incantation (24) |
 | card.lua:1284 | Card:use_consumeable | `'spe_card'` | element | Familiar, Grim, Incantation: enhancement of the new card, Stone excluded | golden | incantation (24), familiar (18), grim (12) |
 | card.lua:1292 | Card:use_consumeable | `'immolate'` | shuffle | Immolate: hand shuffled, first 5 destroyed | golden | immolate (5) |
-| card.lua:1382 | Card:use_consumeable | `'ankh_choice'` | element | Ankh: joker to copy | golden | ankh (10) |
-| card.lua:1418 | Card:use_consumeable | `'wheel_of_fortune'` | float | Wheel of Fortune works if < probabilities.normal/4 (not rolled for Ectoplasm and Hex) | golden | wheel_of_fortune (18) |
-| card.lua:1421 | Card:use_consumeable | `'wheel_of_fortune' / 'ectoplasm' / 'hex'` | element | joker that gets the edition: Wheel of Fortune (second roll of its key), Ectoplasm, Hex | golden | wheel_of_fortune (12), ectoplasm (5), hex (5) |
+| card.lua:1382 | Card:use_consumeable | `'ankh_choice'` | element | Ankh: joker to copy | golden | ankh (10), reordered (5) |
+| card.lua:1418 | Card:use_consumeable | `'wheel_of_fortune'` | float | Wheel of Fortune works if < probabilities.normal/4 (not rolled for Ectoplasm and Hex) | golden | wheel_of_fortune (18), reordered (5) |
+| card.lua:1421 | Card:use_consumeable | `'wheel_of_fortune' / 'ectoplasm' / 'hex'` | element | joker that gets the edition: Wheel of Fortune (second roll of its key), Ectoplasm, Hex | golden | reordered (15), wheel_of_fortune (12), ectoplasm (5), +1 files |
 | card.lua:1679 | Card:open | `'omen_globe'` | float | Omen Globe: Arcana Pack card is Spectral if > 0.8 (only with the voucher) | golden | pack_arcana (30) |
 | card.lua:1707 | Card:open | `'stdset'..G.GAME.round_resets.ante` | float | Standard Pack: Enhanced if > 0.6 | golden | pack_standard (165), hallucination (32) |
 | card.lua:1712 | Card:open | `'stdseal'..G.GAME.round_resets.ante` | float | Standard Pack: has a seal if > 0.8 | golden | pack_standard (70), hallucination (12) |
 | card.lua:1714 | Card:open | `'stdsealtype'..G.GAME.round_resets.ante` | float | Standard Pack: which seal (> .75 Red, > .5 Blue, > .25 Gold, else Purple) | golden | pack_standard (22), hallucination (4) |
 | card.lua:2265 | Card:calculate_joker | `'halu'..G.GAME.round_resets.ante` | float | Hallucination makes a Tarot if < probabilities.normal/2; not rolled when consumables are full | golden | hallucination (9) |
-| card.lua:2311 | Card:calculate_joker | `'invisible'` | element | Invisible Joker sold: joker to duplicate | golden | invisible (10) |
-| card.lua:2345 | Card:calculate_joker | `'perkeo'` | element | Perkeo: consumable to copy as Negative | golden | perkeo (15) |
+| card.lua:2311 | Card:calculate_joker | `'invisible'` | element | Invisible Joker sold: joker to duplicate | golden | invisible (10), reordered (5) |
+| card.lua:2345 | Card:calculate_joker | `'perkeo'` | element | Perkeo: consumable to copy as Negative | golden | perkeo (15), reordered (5) |
 | card.lua:2395 | Card:calculate_joker | `'cert_fr'` | element | Certificate: front of the new card | golden | certificate (18), combo (5) |
 | card.lua:2397 | Card:calculate_joker | `'certsl'` | float | Certificate: its seal (> .75 Red, > .5 Blue, > .25 Gold, else Purple) | golden | certificate (18), combo (5) |
-| card.lua:2436 | Card:calculate_joker | `'madness'` | element | Madness: joker to destroy (not itself, not Eternal, not already going) | golden | madness (13) |
+| card.lua:2436 | Card:calculate_joker | `'madness'` | element | Madness: joker to destroy (not itself, not Eternal, not already going) | golden | madness (13), reordered (5) |
 | card.lua:2510 | Card:calculate_joker | `'marb_fr'` | element | Marble Joker: hidden front of the new Stone card | golden | marble (15), combo (5) |
 | card.lua:2938 | Card:calculate_joker | `self.ability.name == 'Cavendish' and 'cavendish' or 'gros_michel'` | float | Gros Michel (odds 4) / Cavendish (odds 1000) destroyed at end of round if < probabilities.normal/odds | golden | cavendish (12), gros_michel (12) |
 | card.lua:3074 | Card:calculate_joker | `'business'` | float | Business Card $2 if < probabilities.normal/2, per scored face card | golden | combo (70), business (43) |
@@ -60,7 +60,7 @@ helper call lines: 78 found / 78 classified / 0 missing (10 no roll, 15 definiti
 | card.lua:3317 | Card:calculate_joker | `'space'` | float | Space Joker levels the played hand if < probabilities.normal/4 | golden | space (27), combo (5) |
 | card.lua:3395 | Card:calculate_joker | `'to_do'` | element | To Do List: next hand after a pay-out, the current one excluded | golden | todo_reroll (10) |
 | card.lua:3608 | Card:calculate_joker | `'misprint', self.ability.extra.min, self.ability.extra.max` | int range | Misprint Mult, 0 to 23 | golden | misprint (20), combo (5) |
-| cardarea.lua:573 | CardArea:shuffle | `_seed or 'shuffle'` | shuffle | every CardArea shuffle; keys come from the callers (default: shuffle) | golden | amber_acorn (41), cash_out (16), certificate (13), +15 files |
+| cardarea.lua:573 | CardArea:shuffle | `_seed or 'shuffle'` | shuffle | every CardArea shuffle; keys come from the callers (default: shuffle) | golden | amber_acorn (41), reordered (30), cash_out (16), +16 files |
 | cardarea.lua:602 | CardArea:draw_card_from | `'flipped_card'` | float | X-ray Vision challenge: drawn card face down if < 1/4 (Oops! has no effect) | golden | flipped_card (72) |
 | game.lua:2286 | Game:start_run | `'erratic'` | element | Erratic Deck: front of each starting card | golden | start_run (260) |
 | game.lua:2327 | Game:start_run | `()` | shuffle | first shuffle of the run | golden | start_run (10) |
@@ -78,7 +78,7 @@ helper call lines: 78 found / 78 classified / 0 missing (10 no roll, 15 definiti
 | common_events.lua:1929 | create_playing_card | `'front'` | element | random front when create_playing_card gets none; both callers (card.lua:1284, card.lua:2394) pass one | BLOCKED | - |
 | common_events.lua:1949 | get_pack | `(_key or 'pack_generic')..G.GAME.round_resets.ante` | float | which booster pack a shop slot holds (weighted) | golden | cash_out (32), illusion (22), tag_rare (10), +2 files |
 | common_events.lua:1965 | get_current_pool | `'rarity'..G.GAME.round_resets.ante..(_append or '')` | float | joker rarity: > .95 Rare, > .7 Uncommon, else Common; not rolled if the caller fixes it, rolled and ignored for The Soul | golden | judgement (21), pack_buffoon (20), cash_out (17), +8 files |
-| common_events.lua:2053 | poll_edition | `_key or 'edition_generic'` | float | edition poll of a joker, Aura, Wheel of Fortune or Standard Pack card | golden | pack_standard (70), judgement (21), pack_buffoon (20), +15 files |
+| common_events.lua:2053 | poll_edition | `_key or 'edition_generic'` | float | edition poll of a joker, Aura, Wheel of Fortune or Standard Pack card | golden | pack_standard (70), judgement (21), pack_buffoon (20), +16 files |
 | common_events.lua:2087 | create_card | `'soul_'.._type..G.GAME.round_resets.ante` | float | pack card becomes The Soul if > .997 (Tarot, Spectral); skipped while one is in use | golden | pack_arcana (47), hallucination (21), pack_spectral (12) |
 | common_events.lua:2093 | create_card | `'soul_'.._type..G.GAME.round_resets.ante` | float | pack card becomes Black Hole if > .997 (Planet, Spectral); skipped while one is in use | golden | pack_celestial (47), pack_spectral (12), hallucination (11), +1 files |
 | common_events.lua:2110 | create_card | `_pool_key` | element | which card create_card makes | golden | pack_arcana (53), pack_celestial (53), hallucination (46), +27 files |
@@ -90,7 +90,7 @@ helper call lines: 78 found / 78 classified / 0 missing (10 no roll, 15 definiti
 | common_events.lua:2294 | reset_ancient_card | `'anc'..G.GAME.round_resets.ante` | element | Ancient Joker suit; may repeat | golden | round_end (17), cavendish (12), gros_michel (12), +2 files |
 | common_events.lua:2307 | reset_castle_card | `'cas'..G.GAME.round_resets.ante` | element | Castle suit; same exclusions as The Idol | golden | round_end (15), cavendish (12), gros_michel (12), +2 files |
 | common_events.lua:2350 | get_new_boss | `'boss'` | element | boss blind | golden | start_run (10), leave_shop (5), reroll_boss (5), +1 files |
-| state_events.lua:338 | new_round | `('nr'..G.GAME.round_resets.ante)` | shuffle | deck shuffle when a round starts | golden | certificate (13), wheel_blind (12), amber_acorn (11), +9 files |
+| state_events.lua:338 | new_round | `('nr'..G.GAME.round_resets.ante)` | shuffle | deck shuffle when a round starts | golden | reordered (15), certificate (13), wheel_blind (12), +10 files |
 | state_events.lua:954 | G.FUNCS.evaluate_play | `'glass'` | float | Glass Card shatters if < probabilities.normal/4; one roll per scoring Glass card after scoring, none for retriggers or debuffed cards | golden | glass (49), combo (20) |
 
 ## Calls to helpers that roll inside
@@ -109,7 +109,7 @@ The keys these produce are in the Seeded rolls rows of `common_events.lua` and `
 | card.lua:1366 | Card:use_consumeable | `local card = create_card('Joker', G.jokers, self.ability.name == 'The Soul', nil, nil, nil, nil, self.ability.name == 'Judgement' and 'jud' or 'sou')` | Judgement (append jud), The Soul (append sou) | golden | judgement (65), soul (21) |
 | card.lua:1393 | Card:use_consumeable | `local card = copy_card(chosen_joker, nil, nil, nil, chosen_joker.edition and chosen_joker.edition.negative)` | Ankh copy: rolls to_do once more if the joker is a To Do List, result discarded | golden | ankh (5) |
 | card.lua:1405 | Card:use_consumeable | `local card = create_card('Joker', G.jokers, nil, 0.99, nil, nil, nil, 'wra')` | Wraith: Rare joker (append wra) | golden | wraith (10) |
-| card.lua:1432 | Card:use_consumeable | `edition = poll_edition('wheel_of_fortune', nil, true, true)` | Wheel of Fortune edition, third roll of its key; thresholds as Aura | golden | wheel_of_fortune (12) |
+| card.lua:1432 | Card:use_consumeable | `edition = poll_edition('wheel_of_fortune', nil, true, true)` | Wheel of Fortune edition, third roll of its key; thresholds as Aura | golden | wheel_of_fortune (12), reordered (5) |
 | card.lua:1680 | Card:open | `card = create_card("Spectral", G.pack_cards, nil, nil, true, true, nil, 'ar2')` | Arcana Pack Spectral card through Omen Globe (append ar2) | golden | pack_arcana (34) |
 | card.lua:1682 | Card:open | `card = create_card("Tarot", G.pack_cards, nil, nil, true, true, nil, 'ar1')` | Arcana Pack card (append ar1) | golden | pack_arcana (80), hallucination (39) |
 | card.lua:1700 | Card:open | `card = create_card("Planet", G.pack_cards, nil, nil, true, true, _planet, 'pl1')` | first Celestial Pack card with Telescope: rolls only while no hand has been played, else forced | golden | pack_celestial (4) |

@@ -365,6 +365,27 @@ site('pack_standard', {{name = 'each_seal', setup = skip('tag_standard'), act = 
     branch = function(rec) local c = rec.after.pack[1]; return c:match('%+(foil)') or c:match('%+(holo)') or c:match('%+(polychrome)') end}})
 site('pack_buffoon', {{name = 'base', setup = skip('tag_buffoon'), act = {'skip_blind'}}})
 
+---------------------------------------------------------------- the player moved cards: picks still go by sort_id
+local function moved() -- first and last change places
+  for _, area in ipairs{G.jokers, G.consumeables} do
+    local c = area.cards
+    local a, b = c[1], c[#c]
+    if a ~= b then a.T.x, b.T.x, c[1], c[#c] = b.T.x, a.T.x, b, a end
+  end
+end
+local M5 = {'j_madness', 'j_joker', 'j_jolly', 'j_zany', 'j_mad'}
+site('reordered', {
+  {name = 'madness', setup = {phase = 'select', jokers = M5, tweak = moved}, act = {'select_blind', 'bl_small'}},
+  {name = 'invisible', setup = {jokers = {'j_joker', 'j_jolly', 'j_zany', 'j_invisible'}, tweak = function() ripe() moved() end}, act = {'sell', 1}},
+  {name = 'perkeo', setup = {phase = 'shop', jokers = {'j_perkeo'}, consumables = {'c_fool', 'c_pluto'}, tweak = moved}, act = {'leave_shop'}},
+  {name = 'wheel_of_fortune', setup = {jokers = J4, consumables = {'c_wheel_of_fortune'}, tweak = moved}, act = {'use'}, find = {{count = 5, {'wheel_of_fortune', 0, .25, 1}}}},
+  {name = 'ectoplasm', setup = {jokers = J4, consumables = {'c_ectoplasm'}, tweak = moved}, act = {'use'}},
+  {name = 'hex', setup = {jokers = J4, consumables = {'c_hex'}, tweak = moved}, act = {'use'}},
+  {name = 'ankh', setup = {jokers = J4, consumables = {'c_ankh'}, tweak = moved}, act = {'use'}},
+  {name = 'crimson_heart', setup = {phase = 'select', ante = 8, boss = 'bl_final_heart', jokers = J4, tweak = moved}, act = {'select_blind', 'bl_final_heart'}},
+  {name = 'amber_acorn', setup = {phase = 'select', ante = 8, boss = 'bl_final_acorn', jokers = J4, tweak = moved}, act = {'select_blind', 'bl_final_acorn'}},
+})
+
 ---------------------------------------------------------------- everything at once: order across sites
 site('combo', {
   {name = 'scoring', setup = {jokers = {'j_space', 'j_business', 'j_bloodstone', 'j_reserved_parking', 'j_misprint'},

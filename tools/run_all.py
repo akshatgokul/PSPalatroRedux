@@ -15,8 +15,11 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.path.join(ROOT, "tests", "build")
-CFLAGS = ["-Wall", "-Wextra", "-Wno-unused-parameter", "-std=c99", "-O0", "-g", "--coverage", "-I" + os.path.join(ROOT, "src")]
+# Seed parity needs IEEE doubles: x87 registers would change every roll
+PARITY_FLAGS = ["-msse2", "-mfpmath=sse", "-ffp-contract=off"]
+CFLAGS = [*PARITY_FLAGS, "-Wall", "-Wextra", "-Wno-unused-parameter", "-std=c99", "-O0", "-g", "--coverage", "-I" + os.path.join(ROOT, "src")]
 LINE_TARGET = 90.0
+DATA_ONLY = ("pool_data.c",)      # tables without a line of code: nothing to cover
 GCC = os.environ.get("CC", "gcc")
 
 
@@ -26,7 +29,7 @@ def run(cmd, **kw):
 
 # Engine sources run unchanged on the host against tests/psp_stub headers (pre-existing warnings are the PSP build's gate)
 ENGINE = ["game.c", "game_util.c", "automated_events.c", "entity_event.c", "ini.c"]
-ENGINE_FLAGS = ["-std=gnu99", "-O0", "-g", "-w", "-I" + os.path.join(ROOT, "tests", "psp_stub"), "-I" + os.path.join(ROOT, "src")]
+ENGINE_FLAGS = [*PARITY_FLAGS, "-std=gnu99", "-O0", "-g", "-w", "-I" + os.path.join(ROOT, "tests", "psp_stub"), "-I" + os.path.join(ROOT, "src")]
 
 
 def includes_engine(src):
@@ -77,6 +80,8 @@ def coverage():
     rows = []
     for src in sorted(glob.glob(os.path.join(ROOT, "src", "core", "*.c"))):
         name = os.path.basename(src)
+        if name in DATA_ONLY:
+            continue
         r = run(["gcov", "-b", "-o", BUILD, src], cwd=BUILD)
         text = r.stdout
         m = re.search(r"File '[^']*%s'\s*\nLines executed:([\d.]+)%% of (\d+)(?:\s*\nBranches executed:([\d.]+)%% of (\d+))?(?:\s*\nTaken at least once:([\d.]+)%% of (\d+))?" % re.escape(name), text)
@@ -114,14 +119,16 @@ def slots_harness():
     core = sorted(glob.glob(os.path.join(ROOT, "src", "core", "*.c")))
     engine = [os.path.join(ROOT, "src", n) for n in ENGINE]
     tests = os.path.join(ROOT, "tests")
-    r = run([GCC, "-std=gnu99", "-O0", "-w", "-I" + os.path.join(tests, "psp_stub_su"), "-I" + os.path.join(tests, "psp_stub"),
+    r = run([GCC, *PARITY_FLAGS, "-std=gnu99", "-O0", "-w", "-I" + os.path.join(tests, "psp_stub_su"), "-I" + os.path.join(tests, "psp_stub"),
              "-I" + os.path.join(ROOT, "src"), "-DHOST_REAL_SAVE_UTILITY", "-o", exe, *core, *engine,
              os.path.join(tests, "host_stubs.c"), os.path.join(ROOT, "src", "save_utility.c"),
              os.path.join(tests, "su_slots_test.c"), "-lm"])
     if r.returncode != 0:
         print(r.stderr)
         return False
-    r = run([exe], cwd=BUILD)
+    own = os.path.join(BUILD, "slots")      # its save files must not meet those of tests_run.exe, which runs at the same time
+    os.makedirs(own, exist_ok=True)
+    r = run([exe], cwd=own)
     sys.stdout.write(r.stdout)
     return r.returncode == 0
 
@@ -132,12 +139,15 @@ def main():
         print("BUILD FAIL:", warnings[0])
         return 1
 
-    r = run([exe], cwd=BUILD)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        tests = pool.submit(run, [exe], cwd=BUILD)
+        slots = pool.submit(slots_harness)
+        audit_run = pool.submit(run, [sys.executable, "-I", os.path.join(ROOT, "tools", "audit_data.py")])
+        r, slots_ok, audit = tests.result(), slots.result(), audit_run.result()
     sys.stdout.write(r.stdout)
     if r.stderr:
         sys.stdout.write(r.stderr)
     tests_ok = r.returncode == 0
-    slots_ok = slots_harness()
     total = re.search(r"TOTAL suites=(\d+) failed_suites=(\d+) cases=(\d+) assertions=(\d+) failures=(\d+)", r.stdout)
 
     rows = coverage()
@@ -148,7 +158,6 @@ def main():
             f.write(table + "\n")
     low = [row[0] for row in rows if row[1] < LINE_TARGET]
 
-    audit = run([sys.executable, "-I", os.path.join(ROOT, "tools", "audit_data.py")])
     audit_lines = audit.stdout.strip().splitlines()
 
     print()

@@ -67,12 +67,12 @@ static uint32_t state_hash(void)
     hi(s->stage); hi(s->sub_stage);
     for (int i = 0; i < GAME_POKER_HAND_COUNT; i++) { hi(s->poker_hand_base_chips[i]); hi(s->poker_hand_base_mult[i]); hi(s->poker_hand_level[i]); }
     hi(s->jokers.joker_count); hi(s->jokers.negative_count);
-    for (int i = 0; i < s->jokers.joker_count; i++) h_joker(&s->jokers.jokers[i]);
+    for (int i = 0; i < s->jokers.joker_count; i++) { h_joker(&s->jokers.jokers[i]); hi(s->jokers.jokers[i].sort_id); }
     hi(s->consumables.item_count);
     for (int i = 0; i < s->consumables.item_count; i++)
     {
         const struct ConsumableItem *it = &s->consumables.items[i];
-        hi(it->type);
+        hi(it->type); hi(it->sort_id);
         if (it->type == ITEM_TYPE_PLANET) { hi(it->planet.type); hi(it->planet.edition); hi(it->planet.sell_bonus); }
         else if (it->type == ITEM_TYPE_TAROT) { hi(it->tarot.type); hi(it->tarot.edition); hi(it->tarot.sell_bonus); }
         else { hi(it->spectral.type); hi(it->spectral.edition); hi(it->spectral.sell_bonus); }
@@ -90,7 +90,7 @@ static uint32_t state_hash(void)
     for (int i = 0; i < s->pending_tag_pack_count; i++) { hi(s->pending_tag_packs[i].type); hi(s->pending_tag_packs[i].size); }
     hi(s->shop_d6_active); hi(s->selected_deck); hi(s->selected_stake); hi(s->endless); hi(s->joker_pool_flags);
     hi(s->current_blinds[2].type);
-    hi(s->last_used_consumable_item_type); hi(s->last_used_consumable_tarot_planet_type);
+    hi(s->tarots_used); hi(s->last_used_consumable_item_type); hi(s->last_used_consumable_tarot_planet_type);
     hi(s->stats.cards_played); hi(s->stats.cards_discarded); hd(s->stats.max_score); hi(s->stats.most_played_poker_hand);
     hi(s->stats.cards_purchased); hi(s->stats.times_rerolled); hi(s->stats.hands_played_total); hi(s->stats.unused_discards_total);
     for (int i = 0; i < GAME_POKER_HAND_COUNT; i++) hi(s->stats.poker_hands_played[i]);
@@ -568,8 +568,8 @@ static void refix_checksum(uint8_t *b, size_t n)
 static void test_unknown_version_kept(void)
 {
     // 6 and 7 are real old formats: their random state cannot be carried over
-    static const uint32_t versions[] = { 0, 5, 6, 7, SAVE_VERSION + 1, 99, 0xFFFFFFFFu };
-    TEST_ASSERT(save_version_readable(SAVE_VERSION) && !save_version_readable(7) && !save_version_readable(SAVE_VERSION + 1));
+    static const uint32_t versions[] = { 0, 5, 6, 7, 8, SAVE_VERSION + 1, 99, 0xFFFFFFFFu };
+    TEST_ASSERT(save_version_readable(SAVE_VERSION) && !save_version_readable(8) && !save_version_readable(SAVE_VERSION + 1));
     for (size_t k = 0; k < sizeof(versions) / sizeof(versions[0]); k++)
     {
         TEST_CASE();
@@ -758,10 +758,134 @@ static void test_unknown_version_bad_checksum(void)
     free(b);
 }
 
+// Plays and discards the first cards of the hand, so that every joker of test_mid_round_same_rolls rolls
+static void play_or_discard(int cards, bool play)
+{
+    for (int i = 0; i < cards && i < g_game_state.hand.card_count; i++) g_game_state.hand.cards[i]->selected = true;
+    refresh_selection();
+    if (play)
+    {
+        g_game_state.current_hands--;
+        automated_event_set(AUTOMATED_EVENT_SCORE, 0);
+    }
+    else game_discard_selected_cards();
+    settle();
+}
+
+static void rest_of_round(int picks[8])
+{
+    play_or_discard(5, true);
+    play_or_discard(3, false);
+    play_or_discard(5, true);
+    for (int i = 0; i < 8; i++) picks[i] = joker_madness_pick(&g_game_state.jokers, -1);
+}
+
+// Saved in a round after several rolls, with reordered jokers, a run goes on with the rolls it would have had
+static void test_mid_round_same_rolls(void)
+{
+    static const uint8_t jokers[] = { JOKER_TYPE_SPACE_JOKER, JOKER_TYPE_BUSINESS_CARD, JOKER_TYPE_MISPRINT, JOKER_TYPE_BLOODSTONE,
+        JOKER_TYPE_RESERVED_PARKING, JOKER_TYPE_PAREIDOLIA, JOKER_TYPE_TO_DO_LIST };
+    TEST_CASE();
+    g_lcg = 21; g_run_no = 500; g_stake = 0;
+    g_game_state.tarots_used = 9;
+    new_run();
+    TEST_ASSERT_EQ_INT(g_game_state.tarots_used, 0);
+    for (int i = 0; i < (int)sizeof(jokers); i++)
+    {
+        struct Joker j;
+        memset(&j, 0, sizeof(j));
+        j.type = jokers[i];
+        game_add_joker(&j);
+    }
+    for (int i = 0; i < g_game_state.all_cards.card_count; i++)
+    {
+        struct Card *card = &g_game_state.all_cards.cards[i];
+        card->enhancement = i % 2 ? CARD_ENHANCEMENT_LUCKY : CARD_ENHANCEMENT_GLASS;
+        card->seal = CARD_SEAL_PURPLE;
+    }
+    automated_event_push(AUTOMATED_EVENT_SELECT_BLIND, 0);
+    settle();
+    TEST_ASSERT_EQ_INT(g_game_state.sub_stage, GAME_SUBSTAGE_INGAME_PICK_HAND);
+    g_game_state.score = -1e30;                     // the round goes on
+    struct Joker first = g_game_state.jokers.jokers[0];
+    g_game_state.jokers.jokers[0] = g_game_state.jokers.jokers[4];
+    g_game_state.jokers.jokers[4] = first;
+    g_game_state.tarots_used = 3;
+    play_or_discard(5, true);
+    play_or_discard(3, false);
+    TEST_ASSERT(pr_key_count() > 8);
+    TEST_ASSERT_EQ_INT(game_autosave_on_exit(), FLOW_SNAP_NOW);
+
+    int plain[8], resumed[8];
+    uint32_t saved = state_hash();
+    rest_of_round(plain);
+    uint32_t plain_end = state_hash();
+    TEST_ASSERT(plain_end != saved);
+    memset(&g_game_state, 0, sizeof(g_game_state));
+    memset(&g_seedrun, 0, sizeof(g_seedrun));
+    pr_set_seed("OTHER");
+    TEST_ASSERT(game_continue_run());
+    TEST_ASSERT_EQ_INT(state_hash(), saved);
+    TEST_ASSERT_EQ_INT(g_game_state.tarots_used, 3);
+    rest_of_round(resumed);
+    TEST_ASSERT(memcmp(plain, resumed, sizeof(plain)) == 0);
+    TEST_ASSERT_EQ_INT(state_hash(), plain_end);    // key table, cards, jokers, consumables, money
+}
+
+// Every deck and every stake: no crash, no lost draw, no two jokers or cards with one sort id
+static void test_bot_smoke(void)
+{
+    int actions = 0, runs = 0, used = 0;
+    TEST_CASE();
+    for (int n = 0; n < DECK_TYPE_COUNT; n++)
+    {
+        g_lcg = 1000u + (uint32_t)n;
+        g_run_no = 600 + n;
+        g_stake = n % STAKE_COUNT;
+        new_run();
+        for (int step = 0; step < 300; step++, actions++)
+        {
+            struct GameState *g = &g_game_state;
+            bool idle = (g->stage == GAME_STAGE_INGAME && g->sub_stage == GAME_SUBSTAGE_INGAME_PICK_HAND) ||
+                        (g->stage == GAME_STAGE_SHOP && g->sub_stage == GAME_SUBSTAGE_SHOP_MAIN);
+            if (idle && g->consumables.item_count > 0 && brand(3) == 0)
+            {
+                g->input_focused_zone = INPUT_FOCUSED_ZONE_CONSUMABLES;
+                g->highlighted_item = brand(g->consumables.item_count);
+                if (game_use_consumable()) used++;
+                settle();
+            }
+            else if (!bot_action())
+            {
+                runs++;
+                g_run_no += DECK_TYPE_COUNT - 1;    // the same deck again
+                new_run();
+            }
+            TEST_ASSERT(!seedrun_overflowed() && !pr_overflowed());
+            for (int i = 0; i < g->jokers.joker_count; i++)
+            {
+                TEST_ASSERT(g->jokers.jokers[i].sort_id > 0 && g->jokers.jokers[i].sort_id <= g_seedrun.next_sort_id);
+                for (int k = 0; k < i; k++) TEST_ASSERT(g->jokers.jokers[i].sort_id != g->jokers.jokers[k].sort_id);
+            }
+            for (int i = 0; i < g->consumables.item_count; i++)
+            {
+                TEST_ASSERT(g->consumables.items[i].sort_id > 0 && g->consumables.items[i].sort_id <= g_seedrun.next_sort_id);
+                for (int k = 0; k < i; k++) TEST_ASSERT(g->consumables.items[i].sort_id != g->consumables.items[k].sort_id);
+            }
+        }
+    }
+    g_stake = 0;
+    TEST_ASSERT(used > 20);
+    printf("  smoke: %d actions on %d decks and %d stakes, %d consumables used, %d game-overs, no overflow\n",
+           actions, DECK_TYPE_COUNT, STAKE_COUNT, used, runs);
+}
+
 int test_persist(void)
 {
     g_test_failures = 0;
     test_replay_equivalence();
+    test_mid_round_same_rolls();
+    test_bot_smoke();
     test_checkpoint_rerun_same_deal();
     test_mid_shop_same_draws();
     test_unknown_version_kept();
