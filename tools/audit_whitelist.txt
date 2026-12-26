@@ -1,4 +1,4 @@
-# PSPalatro data, localization, and numeric audit whitelist.
+# PSPalatroRedux data, localization, and numeric audit whitelist.
 # Format: kind | item (or |-separated list) | field | category | reason
 # Categories:
 #   version-drift     - port targets Balatro v1.0.1o; extracted Lua reference is v1.0.0n

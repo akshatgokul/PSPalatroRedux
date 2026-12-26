@@ -1,4 +1,4 @@
-# PSPalatro
+# PSPalatroRedux
 
 A fan port of **Balatro** for the **Sony PlayStation Portable**, written in C
 on the PSPSDK. It follows the balance of **Balatro Update 1.0.1f**, draws its
@@ -7,7 +7,7 @@ has been tested on real PSP hardware and in PPSSPP.
 
 This is an unofficial, non-profit tribute. It is **not** endorsed by or
 affiliated with LocalThunk or Playstack. You must own Balatro (the Windows
-version) to use it: PSPalatro reads its art, sound and font from your own
+version) to use it: PSPalatroRedux reads its art, sound and font from your own
 `Balatro.exe` at runtime and ships none of them.
 
 If you like what you see, buy the real game:
@@ -64,7 +64,8 @@ Not every rule matches the original. Known gaps are listed in
 Release zips contain only `EBOOT.PBP`, `editions.png` and `settings.ini`.
 **`Balatro.exe` is never distributed.**
 
-1. Create `ms0:/PSP/GAME/PSPalatro/` on your Memory Stick.
+1. Create `ms0:/PSP/GAME/PSPalatroRedux/` on your Memory Stick. (The folder name
+   is free. If you already have a `PSPalatro` folder, keep using it.)
 2. Copy `EBOOT.PBP`, `editions.png` and `settings.ini` into it.
    `editions.png` is required for the game to start.
 3. Copy your own `Balatro.exe` into the same folder.
@@ -119,7 +120,7 @@ The Options screen edits `speed`, `move_cards`, `overclock`, `high_contrast`,
 ## Saves
 
 Run checkpoints and profile data go through the native PSP Saved Data Utility
-(`sceUtilitySavedata`), so they appear in the XMB with PSPalatro's icon and
+(`sceUtilitySavedata`), so they appear in the XMB with PSPalatroRedux's icon and
 background.
 
 - Profiles: three, P1 to P3, each with its own stats and its own run. The box
@@ -171,7 +172,7 @@ cash-out, jokers, stakes, challenges and save serialization.
 
 1. Run `sh scripts/build_hash.sh`. It builds twice in Docker and must print
    `reproducible`; it writes `EBOOT.PBP.sha256`.
-2. Check the version on the first boot line (`PSPalatro <VERSION>`, set in the
+2. Check the version on the first boot line (`PSPalatroRedux <VERSION>`, set in the
    `Makefile`).
 3. Ship `EBOOT.PBP`, `editions.png` and `settings.ini`. Never ship
    `Balatro.exe` or `cache/`.
@@ -207,7 +208,7 @@ libvorbis/libogg, libzip, liblzma and Mbed TLS, and tested in
 
 ## Disclaimer
 
-PSPalatro is a non-profit fan project, made as a tribute to Balatro. It is not
+PSPalatroRedux is a non-profit fan project, made as a tribute to Balatro. It is not
 meant to infringe on or draw sales from the full game or any work by
 LocalThunk or Playstack. All rights are reserved to their respective holders.
 You must own the original game to use this software.

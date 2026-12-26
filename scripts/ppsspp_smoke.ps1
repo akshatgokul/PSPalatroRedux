@@ -1,4 +1,4 @@
-# PPSSPP smoke test for PSPalatro:
+# PPSSPP smoke test for PSPalatroRedux:
 #  1. prepare a run folder (EBOOT.PBP + settings.ini + Balatro.exe)
 #  2. boot the game headless-ish (windowed), wait, verify the process stays alive
 #  3. capture a screenshot of the window as evidence

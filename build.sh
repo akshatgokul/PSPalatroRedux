@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build PSPalatro's EBOOT.PBP using the Docker PSPSDK toolchain.
+# Build PSPalatroRedux's EBOOT.PBP using the Docker PSPSDK toolchain.
 # Usage: ./build.sh            (from the repository root)
 set -e
 

@@ -5,7 +5,7 @@
 #include "selftest.h"
 #endif
 
-PSP_MODULE_INFO("PSPalatro", 0, 1, 0);
+PSP_MODULE_INFO("PSPalatroRedux", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 
 /* Modular build: each src file is compiled separately and linked
@@ -62,7 +62,7 @@ static void main_check_memstick()
 
 bool init_more_stuff()
 {
-    game_draw_loading_text("PSPalatro " PSPALATRO_VERSION, COLOR_WHITE, COLOR_BLACK);
+    game_draw_loading_text("PSPalatroRedux " PSPALATRO_VERSION, COLOR_WHITE, COLOR_BLACK);
     if (!game_init_load_file_values()) return false;
 
     if (g_settings.overclock)
@@ -143,7 +143,7 @@ static void main_service_save_request(bool give_up)
 
 int main(int argc, char **argv)
 {
-    DEBUG_PRINTF("PSPalatro");
+    DEBUG_PRINTF("PSPalatroRedux");
 
     setup_callbacks();
 

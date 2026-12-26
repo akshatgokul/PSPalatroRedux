@@ -1,4 +1,4 @@
-# Build PSPalatro's EBOOT.PBP using the Docker PSPSDK toolchain.
+# Build PSPalatroRedux's EBOOT.PBP using the Docker PSPSDK toolchain.
 # Usage: .\build.ps1   (from the repository root)
 
 $ErrorActionPreference = "Stop"

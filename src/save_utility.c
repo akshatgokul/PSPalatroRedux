@@ -2,7 +2,7 @@
 //
 // Stores profile + run checkpoint in a single checksummed container (core/save_pack.h)
 // under ms0:/PSP/SAVEDATA/PSPALATRO0000/SAVE.BIN so saves appear in the XMB Save Data
-// menu with PSPalatro's ICON0 and PIC1 artwork and dynamic SFO metadata.
+// menu with PSPalatroRedux's ICON0 and PIC1 artwork and dynamic SFO metadata.
 //
 // Checkpoints, Continue, and profile writes use silent AUTOSAVE/AUTOLOAD modes.
 // Manual slot dialogs use LISTSAVE/LISTLOAD with a dedicated GU draw list, VBlank
@@ -188,8 +188,8 @@ static void configure_dialog_common(int mode, void *data_buf, size_t data_buf_si
     g_dialog.dataBufSize = data_buf_size;
     g_dialog.dataSize = data_size;
 
-    copy_cstr(g_dialog.sfoParam.title, sizeof(g_dialog.sfoParam.title), "PSPalatro");
-    copy_cstr(g_dialog.sfoParam.savedataTitle, sizeof(g_dialog.sfoParam.savedataTitle), "PSPalatro Save Data");
+    copy_cstr(g_dialog.sfoParam.title, sizeof(g_dialog.sfoParam.title), "PSPalatroRedux");
+    copy_cstr(g_dialog.sfoParam.savedataTitle, sizeof(g_dialog.sfoParam.savedataTitle), "PSPalatroRedux Save Data");
     copy_cstr(g_dialog.sfoParam.detail, sizeof(g_dialog.sfoParam.detail),
               detail != NULL ? detail : "Game Progress");
     g_dialog.sfoParam.parentalLevel = 1;

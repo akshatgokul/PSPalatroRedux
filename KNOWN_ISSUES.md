@@ -1,6 +1,6 @@
 # Known issues
 
-Where PSPalatro differs from Balatro, and what is not done yet. Anything not
+Where PSPalatroRedux differs from Balatro, and what is not done yet. Anything not
 listed here aims to match the game and the
 [Balatro Wiki](https://balatrowiki.org/).
 

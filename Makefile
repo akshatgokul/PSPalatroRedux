@@ -74,7 +74,7 @@ LIBS = -lpspgum -lpspgu -lpspdmac -lpsppower -lpspaudiolib -lpspaudio -lpsputili
 LDFLAGS =
 
 EXTRA_TARGETS = EBOOT.PBP
-PSP_EBOOT_TITLE = PSPalatro
+PSP_EBOOT_TITLE = PSPalatroRedux
 PSP_EBOOT_ICON = media/pspalatro_icon.png
 PSP_EBOOT_PIC1 = media/pspalatro_pic.png
 
