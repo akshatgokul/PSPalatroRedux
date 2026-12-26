@@ -28,7 +28,7 @@ def run(cmd, **kw):
 
 
 # Engine sources run unchanged on the host against tests/psp_stub headers (pre-existing warnings are the PSP build's gate)
-ENGINE = ["game.c", "game_util.c", "automated_events.c", "entity_event.c", "ini.c"]
+ENGINE = ["game.c", "game_util.c", "automated_events.c", "entity_event.c", "ini.c", "collab/collab.c"]
 ENGINE_FLAGS = [*PARITY_FLAGS, "-std=gnu99", "-O0", "-g", "-w", "-I" + os.path.join(ROOT, "tests", "psp_stub"), "-I" + os.path.join(ROOT, "src")]
 
 

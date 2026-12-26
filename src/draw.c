@@ -1,5 +1,6 @@
 #include "global.h"
 #include "draw_ui.h"
+#include "collab/collab_ui.h"
 #include "core/jokers.h"
 
 #define TEXTURE_CARD_WIDTH  69
@@ -205,6 +206,7 @@ bool game_init_draw()
     if ((font_huge = graphics_load_scaled_font(font_big, 2)) < 0) return false;
 
     if (!draw_ui_init()) return false;
+    collab_init();
 
     sceKernelDcacheWritebackInvalidateAll();
 
@@ -701,7 +703,8 @@ void game_draw_card(struct Card *card, struct DrawObject *draw_override)
         game_draw_sprite_shadow(x, y, w, h, g_enhancement_tex_coords[card->enhancement].x, g_enhancement_tex_coords[card->enhancement].y, angle);
         graphics_draw_rotated_quad(x, y, w, h, g_enhancement_tex_coords[card->enhancement].x, g_enhancement_tex_coords[card->enhancement].y, TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT, tint, angle);
 
-        if (card->enhancement != CARD_ENHANCEMENT_STONE)
+        if (card->enhancement != CARD_ENHANCEMENT_STONE &&
+            !collab_draw_face(card->suit, card->rank, x, y, w, h, tint, angle))
         {
             if (card->rank < 7)
             {

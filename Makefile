@@ -46,7 +46,9 @@ OBJS = src/main.o \
        src/core/flow.o \
        src/core/profile.o \
        src/core/texcache.o \
-       src/core/challenges.o
+       src/core/challenges.o \
+       src/collab/collab.o \
+       src/collab/collab_ui.o
 
 # Shown on the boot screen. The build is reproducible (no __DATE__, fixed /work path in Docker):
 # scripts/build_hash.sh builds twice and checks both EBOOT.PBP give one sha256.

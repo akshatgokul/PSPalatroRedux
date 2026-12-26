@@ -36,6 +36,7 @@ ENGINE = ../src/game.c \
          ../src/automated_events.c \
          ../src/entity_event.c \
          ../src/ini.c \
+         ../src/collab/collab.c \
          host_stubs.c
 
 TESTS = test_main.c \

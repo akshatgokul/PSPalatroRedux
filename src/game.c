@@ -1,4 +1,5 @@
 #include "global.h"
+#include "collab/collab.h"
 #include "core/spectral.h"
 #include "core/jokers.h"
 #include "core/blinds.h"
@@ -1598,6 +1599,14 @@ bool game_init_load_file_values()
                 token_type = ini_read_token(buffer, 128);
                 if (token_type != INI_TOKEN_VALUE) return false;
                 g_settings.high_contrast = (!strcmp(buffer, "true") || !strcmp(buffer, "1"));
+            }
+            else if (!strncmp(buffer, "collab_", 7))
+            {
+                char key[24];
+                snprintf(key, sizeof(key), "%.23s", buffer);
+                token_type = ini_read_token(buffer, 128);
+                if (token_type != INI_TOKEN_VALUE) return false;
+                collab_ini_read(&g_collab_selection, key, buffer);
             }
             else if (!strcmp(buffer, "unlock_all"))
             {

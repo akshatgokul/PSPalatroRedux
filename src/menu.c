@@ -6,6 +6,7 @@
 
 #include "global.h"
 #include "draw_ui.h"
+#include "collab/collab_ui.h"
 
 extern int tex_enhancers;   // draw.c: deck backs live in Enhancers.png
 
@@ -33,6 +34,7 @@ enum MenuScreen
     MENU_CHALLENGES,
     MENU_SEED,
     MENU_OPTIONS,
+    MENU_CUSTOMIZE_DECK,
     MENU_PAUSE
 };
 
@@ -45,12 +47,13 @@ enum OptionRow
     OPTION_CONTRAST,
     OPTION_OVERCLOCK,
     OPTION_UNLOCK_ALL,
+    OPTION_CUSTOMIZE_DECK,
     OPTION_BACK,
     OPTION_COUNT
 };
 
 static const char *g_option_labels[OPTION_COUNT] = {
-    "Game Speed", "Music Volume", "SFX Volume", "Card Motion", "High Contrast Cards", "Overclock", "Unlock All", "Back"
+    "Game Speed", "Music Volume", "SFX Volume", "Card Motion", "High Contrast Cards", "Overclock", "Unlock All", "Customize Deck", "Back"
 };
 
 #define NOTICE_FRAMES   180
@@ -175,16 +178,21 @@ static bool menu_save_settings()
         fclose(f);
     }
 
-    char values[5][8];
+    char values[5 + COLLAB_SUITS][COLLAB_ID_SIZE];
     snprintf(values[0], sizeof(values[0]), "%d", g_settings.speed);
     snprintf(values[1], sizeof(values[1]), "%s", g_settings.move_cards ? "true" : "false");
     snprintf(values[2], sizeof(values[2]), "%s", g_settings.overclock ? "true" : "false");
     snprintf(values[3], sizeof(values[3]), "%s", g_settings.high_contrast ? "true" : "false");
     snprintf(values[4], sizeof(values[4]), "%s", g_settings.unlock_all ? "true" : "false");
-    static const char *const keys[5] = { "speed", "move_cards", "overclock", "high_contrast", "unlock_all" };
+    const char *keys[5 + COLLAB_SUITS] = { "speed", "move_cards", "overclock", "high_contrast", "unlock_all" };
+    for (int suit = 0; suit < COLLAB_SUITS; suit++)
+    {
+        keys[5 + suit] = collab_ini_key(suit);
+        snprintf(values[5 + suit], sizeof(values[0]), "%s", collab_ini_value(&g_collab_selection, suit));
+    }
 
     char *src = g_ini_a, *dst = g_ini_b;
-    for (int i = 0; i < 5; i++)
+    for (int i = 0; i < 5 + COLLAB_SUITS; i++)
     {
         length = flow_ini_set(src, length, keys[i], values[i], dst, SETTINGS_BUFFER);
         if (length == 0) return false;
@@ -465,6 +473,16 @@ static void menu_update_options()
     {
         if (confirm) menu_leave_options();
     }
+    else if (g_menu.cursor == OPTION_CUSTOMIZE_DECK)
+    {
+        if (confirm)
+        {
+            audio_play_sfx(SFX_BUTTON, 1.0f);
+            collab_picker_open();
+            g_menu.screen = MENU_CUSTOMIZE_DECK;
+            return;
+        }
+    }
     else
     {
         bool toggle = g_menu.cursor >= OPTION_MOTION;   // on/off rows flip with any horizontal press or CROSS
@@ -473,6 +491,13 @@ static void menu_update_options()
     }
 
     if (input_was_button_pressed(INPUT_BUTTON_CIRCLE)) menu_leave_options();
+}
+
+static void menu_update_customize_deck()
+{
+    if (collab_picker_update()) return;
+    if (!menu_save_settings()) menu_set_notice("Could not write settings.ini");
+    menu_go(MENU_OPTIONS, OPTION_CUSTOMIZE_DECK);
 }
 
 static void menu_update_pause()
@@ -517,6 +542,7 @@ void menu_update()
         case MENU_CHALLENGES: menu_update_challenges(); break;
         case MENU_SEED:     menu_update_seed(); break;
         case MENU_OPTIONS:  menu_update_options(); break;
+        case MENU_CUSTOMIZE_DECK: menu_update_customize_deck(); break;
         case MENU_PAUSE:    menu_update_pause(); break;
         default: break;
     }
@@ -912,7 +938,7 @@ static void menu_draw_options()
 
     for (int i = 0; i < OPTION_COUNT; i++)
     {
-        float y = 39.0f + i * 22.0f;
+        float y = 38.0f + i * 20.0f;
         bool focused = g_menu.cursor == i;
         if (i == OPTION_BACK)
         {
@@ -991,6 +1017,7 @@ void menu_draw()
         case MENU_CHALLENGES: menu_draw_challenges(); break;
         case MENU_SEED:     menu_draw_seed(); break;
         case MENU_OPTIONS:  menu_draw_options(); break;
+        case MENU_CUSTOMIZE_DECK: collab_picker_draw(); break;
         case MENU_PAUSE:    menu_draw_pause(); break;
         default: break;
     }
