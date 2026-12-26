@@ -1,8 +1,9 @@
 # PSPalatro
 
 A fan port of **Balatro** for the **Sony PlayStation Portable**, written in C
-on the PSPSDK. It follows the balance of **Balatro Update 1.0.1f** and has
-been tested on real PSP hardware and in PPSSPP.
+on the PSPSDK. It follows the balance of **Balatro Update 1.0.1f**, draws its
+random cards like **Balatro 1.0.0n** (the same seed gives the same run), and
+has been tested on real PSP hardware and in PPSSPP.
 
 This is an unofficial, non-profit tribute. It is **not** endorsed by or
 affiliated with LocalThunk or Playstack. You must own Balatro (the Windows
