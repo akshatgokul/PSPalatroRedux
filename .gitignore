@@ -24,3 +24,7 @@ profile.dat
 
 # Big oracle output (35 MB): local only; regenerate with tools/oracle/make_golden.sh
 /tests/parity/golden/*.jsonl
+
+# audit and plan notes: local only
+docs/audit/
+docs/plan/

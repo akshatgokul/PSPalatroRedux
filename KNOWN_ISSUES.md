@@ -2,9 +2,7 @@
 
 Where PSPalatroRedux differs from Balatro 1.0.1o-FULL, and what is not done
 yet. Anything not listed here aims to match the game. What changed to get
-there is in [docs/rules_1_0_1o.md](docs/rules_1_0_1o.md). This is a summary; the
-full list of differences found is in [docs/audit/ALL.md](docs/audit/ALL.md)
-(written before 1.6.0 fixed its S1 items).
+there is in [docs/rules_1_0_1o.md](docs/rules_1_0_1o.md).
 
 ## Not in this port
 

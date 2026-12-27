@@ -1,4 +1,4 @@
-// tests/test_s1a.c -- S1 Joker, hand and boss fixes (docs/plan/S1.md groups 3 and 4).
+// tests/test_s1a.c -- S1 Joker, hand and boss fixes.
 // Expected values: tools/oracle/s1a_cases.lua, which plays the same cases in the unmodified 1.0.1o.
 
 #include "tests.h"

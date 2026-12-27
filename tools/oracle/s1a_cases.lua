@@ -1,4 +1,4 @@
--- Plays the S1 Joker, hand and boss cases of docs/plan/S1.md in the unmodified game and prints what it does:
+-- Plays the S1 Joker, hand and boss cases in the unmodified game and prints what it does:
 -- luajit s1a_cases.lua [CASE ...]. tests/test_s1a.c expects these values.
 local dir = arg[0]:match('^(.*[/\\])') or ''
 local M = assert(loadfile(dir..'engine.lua'))(dir)

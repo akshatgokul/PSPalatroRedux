@@ -45,8 +45,7 @@ If you like what you see, buy the real game:
 - A decoded-texture cache, so every launch after the first is fast
 
 Not everything matches the original. The main gaps are listed in
-[KNOWN_ISSUES.md](KNOWN_ISSUES.md), and the full audit, much of it visual and
-sound, in [docs/audit](docs/audit/ALL.md). For card effects and game rules, the
+[KNOWN_ISSUES.md](KNOWN_ISSUES.md). For card effects and game rules, the
 [Balatro Wiki](https://balatrowiki.org/) is the reference.
 
 ## Status
@@ -54,8 +53,7 @@ sound, in [docs/audit](docs/audit/ALL.md). For card effects and game rules, the
 - Version 1.5.0 was tested on a real PSP. **1.6.0 has so far only been run on
   the host and in PPSSPP.**
 - Rules and values follow the Lua source of 1.0.1o-FULL. Changes are listed with
-  their source lines in [docs/rules_1_0_1o.md](docs/rules_1_0_1o.md) and
-  [docs/plan/S1.md](docs/plan/S1.md).
+  their source lines in [docs/rules_1_0_1o.md](docs/rules_1_0_1o.md).
 - Host tests: 35 suites, 969 cases, 0 failures. In-engine self-tests in PPSSPP: 9963 checks passed, 0 failed.
 - Seed parity with Balatro 1.0.1o-FULL (same seed, same run): the LuaJIT
   random generator, pseudohash and pseudoseed, and shop, pack, boss, tag,
