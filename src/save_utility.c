@@ -480,34 +480,83 @@ static bool stale_marker_exists(void)
     return file_exists(stale_marker_path());
 }
 
-// Native write failed (or native is off): make the legacy files a full current snapshot of the
-// caches (profile, run or no run) and mark native stale so the next boot prefers them.
-static bool legacy_snapshot(void)
+static const char *legacy_new_path(const char *stem)
 {
-    bool ok = true;
-    remove(stale_marker_path());    // a write cut short by a power off must leave native as the current copy
-    // Always write the profile (commit_native does too): the marker is only honoured next to a profile.dat.
-    ok = profile_save(&g_cached_profile, legacy_profile_path());
-    if (g_has_run_cache && g_cached_run != NULL)
-    {
-        FILE *f = fopen(legacy_save_path(), "wb");
-        if (f == NULL) ok = false;
-        else
-        {
-            if (fwrite(g_cached_run, 1, g_cached_run_len, f) != g_cached_run_len) ok = false;
-            if (fclose(f) != 0) ok = false;
-        }
-    }
-    else
-    {
-        if (remove(legacy_save_path()) != 0 && file_exists(legacy_save_path())) ok = false;
-    }
-    g_stale = true; // in-session the caches are the truth even if the snapshot failed
-    if (!ok) return false; // a partial snapshot must not get a marker that lets it beat native next boot
+    static char name[24];
+    save_slot_legacy_name(g_slot, stem, "new", name, sizeof(name));
+    return name;
+}
+
+static bool write_stale_marker(char state)
+{
     FILE *m = fopen(stale_marker_path(), "wb");
     if (m == NULL) return false;
-    bool wrote = fputc('1', m) != EOF;
+    bool wrote = fputc(state, m) != EOF;
     return fclose(m) == 0 && wrote;
+}
+
+// Copy a finished .new file over the file it replaces (an empty one means: no such file). The .new file
+// stays until the copy is complete, so a cut short copy is simply done again.
+static bool swap_in(const char *from, const char *to)
+{
+    FILE *in = fopen(from, "rb");
+    if (in == NULL) return true;                        // already done
+    uint8_t chunk[512];
+    size_t n = fread(chunk, 1, sizeof(chunk), in);
+    bool ok;
+    if (n == 0) ok = !ferror(in) && (remove(to) == 0 || !file_exists(to));
+    else
+    {
+        FILE *out = fopen(to, "wb");
+        ok = out != NULL;
+        while (ok && n > 0)
+        {
+            ok = fwrite(chunk, 1, n, out) == n;
+            n = fread(chunk, 1, sizeof(chunk), in);
+        }
+        if (ferror(in)) ok = false;
+        if (out != NULL && fclose(out) != 0) ok = false;
+    }
+    fclose(in);
+    if (ok) remove(from);
+    return ok;
+}
+
+// Marker '2' = both .new files are complete and replace the snapshot; '1' = the snapshot itself is current
+static bool finish_swap(void)
+{
+    FILE *m = fopen(stale_marker_path(), "rb");
+    if (m == NULL) return true;
+    int state = fgetc(m);
+    fclose(m);
+    if (state != '2') return true;
+    char from[24];
+    snprintf(from, sizeof(from), "%s", legacy_new_path("profile"));
+    if (!swap_in(from, legacy_profile_path())) return false;
+    snprintf(from, sizeof(from), "%s", legacy_new_path("save"));
+    if (!swap_in(from, legacy_save_path())) return false;
+    return write_stale_marker('1');
+}
+
+// Native write failed (or native is off): make the legacy files a full current snapshot of the
+// caches (profile, run or no run) and mark native stale so the next boot prefers them. The new files
+// are written beside the old ones, so the last complete snapshot survives a failure or a power off.
+static bool legacy_snapshot(void)
+{
+    g_stale = true; // in-session the caches are the truth even if the snapshot fails
+    if (!finish_swap()) return false;
+
+    char run_new[24];
+    snprintf(run_new, sizeof(run_new), "%s", legacy_new_path("save"));
+    FILE *f = fopen(run_new, "wb");     // empty when there is no run
+    if (f == NULL) return false;
+    bool ok = true;
+    if (g_has_run_cache && g_cached_run != NULL) ok = fwrite(g_cached_run, 1, g_cached_run_len, f) == g_cached_run_len;
+    if (fclose(f) != 0) ok = false;
+    // Always write the profile (commit_native does too): the marker is only honoured next to a profile.dat.
+    if (!ok || !profile_save(&g_cached_profile, legacy_new_path("profile"))) return false;
+
+    return write_stale_marker('2') && finish_swap();
 }
 
 // Native write that retries every call (never latches off) and clears the stale marker on success.
@@ -587,6 +636,7 @@ static void save_utility_ensure_init(void)
     struct SavePackView view;
     memset(&view, 0, sizeof(view));
 
+    finish_swap();      // a snapshot interrupted after it was written in full
     bool stale = stale_marker_exists();
     enum SaveNativeStatus status = native_read_raw(PSP_UTILITY_SAVEDATA_AUTOLOAD, &native_buf, &native_size);
     if (status == SAVE_NATIVE_OK && !save_pack_decode(native_buf, native_size, &view))

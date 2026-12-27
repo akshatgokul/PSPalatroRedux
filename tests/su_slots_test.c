@@ -8,6 +8,8 @@
 #include "tests.h"
 
 #include <direct.h>
+#include <io.h>
+#include <sys/stat.h>
 #include <psputility.h>
 #include <stdlib.h>
 
@@ -111,7 +113,8 @@ static void fresh_world(void)
     stick_wipe();
     g_fail_writes = false;
     const char *junk[] = { "slot.dat", "save.dat", "save1.dat", "save2.dat", "profile.dat", "profile1.dat",
-                           "profile2.dat", "native.stale", "native1.stale", "native2.stale" };
+                           "profile2.dat", "native.stale", "native1.stale", "native2.stale",
+                           "save.new", "save1.new", "save2.new", "profile.new", "profile1.new", "profile2.new" };
     for (unsigned i = 0; i < sizeof(junk) / sizeof(junk[0]); i++) remove(junk[i]);
     save_utility_test_reboot();
     game_set_run_active(false);
@@ -328,6 +331,40 @@ static int test_quick_save(void)
     return 0;
 }
 
+// A quick save that fails, or a swap cut short by a power off, never loses the last complete quick save
+static int test_quick_save_survives_failure(void)
+{
+    fresh_world();
+    game_load_profile();
+    game_new_run(DECK_RED, STAKE_WHITE, "QUICK");
+    g_game_state.wealth = 42;
+    game_save_progress();
+
+    _mkdir("save.new");                                     // the next write fails part way
+    _chmod("save.dat", _S_IREAD);
+    g_game_state.wealth = 43;
+    game_save_progress();
+    _chmod("save.dat", _S_IREAD | _S_IWRITE);
+    _rmdir("save.new");
+    save_utility_test_reboot();
+    TEST_ASSERT(game_continue_run());
+    TEST_ASSERT_EQ_INT(g_game_state.wealth, 42);
+
+    g_game_state.wealth = 44;                               // written in full, power cut before the swap
+    game_save_progress();
+    remove("keep.tmp");
+    TEST_ASSERT_EQ_INT(rename("save.dat", "keep.tmp"), 0);
+    g_game_state.wealth = 45;
+    game_save_progress();
+    TEST_ASSERT_EQ_INT(rename("save.dat", "save.new"), 0);
+    TEST_ASSERT_EQ_INT(rename("keep.tmp", "save.dat"), 0);
+    write_text("native.stale", "2");
+    save_utility_test_reboot();
+    TEST_ASSERT(game_continue_run());
+    TEST_ASSERT_EQ_INT(g_game_state.wealth, 45);
+    return 0;
+}
+
 // T-S1-009: a run too big for the old 60 KiB limit is saved natively, not to the fallback files
 static int test_big_run_is_native(void)
 {
@@ -398,9 +435,9 @@ int main(void)
 
     int (*cases[])(void) = { test_slots_are_isolated, test_runs_do_not_leak_between_profiles, test_choice_survives_reboot,
                              test_slot_info, test_failed_native_write_falls_back_per_slot, test_legacy_import_belongs_to_p1,
-                             test_quick_save, test_big_run_is_native, test_reset_profile };
+                             test_quick_save, test_quick_save_survives_failure, test_big_run_is_native, test_reset_profile };
     const char *names[] = { "slots_are_isolated", "runs_do_not_leak", "choice_survives_reboot", "slot_info",
-                            "native_fail_fallback_per_slot", "legacy_import_belongs_to_p1", "quick_save", "big_run_is_native", "reset_profile" };
+                            "native_fail_fallback_per_slot", "legacy_import_belongs_to_p1", "quick_save", "quick_save_survives_failure", "big_run_is_native", "reset_profile" };
     for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
     {
         int before = g_test_failures;
