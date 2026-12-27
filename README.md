@@ -2,8 +2,7 @@
 
 A fan port of **Balatro** for the **Sony PlayStation Portable**, written in C
 on the PSPSDK. It follows **Balatro 1.0.1o-FULL**, rules and random draws alike
-(the same seed gives the same run), and has been tested on real PSP hardware
-and in PPSSPP.
+(the same seed gives the same run).
 
 This is an unofficial, non-profit tribute. It is **not** endorsed by or
 affiliated with LocalThunk or Playstack. You must own Balatro (the Windows
@@ -39,29 +38,30 @@ If you like what you see, buy the real game:
   Cross drops it, Circle cancels
 - Run info, full and remaining deck views, pause menu and Options
 - Music (5 tracks) and sound effects, played from your own `Balatro.exe`
-- Three save profiles (P1 to P3), each with its own stats and run, and native
-  PSP saves with Continue
+- Three save profiles (P1 to P3), each with its own stats, unlocks and run, and
+  native PSP saves with Continue
+- Unlocks as in the game: new profiles start with decks, stakes, jokers,
+  vouchers and challenges locked (Unlock All is on the Profile screen)
 - A decoded-texture cache, so every launch after the first is fast
 
-Not every rule matches the original. Known gaps are listed in
-[KNOWN_ISSUES.md](KNOWN_ISSUES.md). For card effects and game rules, the
+Not everything matches the original. The main gaps are listed in
+[KNOWN_ISSUES.md](KNOWN_ISSUES.md), and the full audit, much of it visual and
+sound, in [docs/audit](docs/audit/ALL.md). For card effects and game rules, the
 [Balatro Wiki](https://balatrowiki.org/) is the reference.
 
 ## Status
 
-- Tested on a real PSP: boot, a full run, Save / Continue through the
-  native Saved Data Utility, and switching between the three profiles.
-- Rules and values follow the Lua source of 1.0.1o-FULL. Each change is listed
-  with its source line in [docs/rules_1_0_1o.md](docs/rules_1_0_1o.md).
-- Host tests: 32 suites, 671 cases, 0 failures. In-engine self-tests in PPSSPP:
-  9961 checks passed and 2 failed, both in one skip-tag case that passed on every
-  rerun.
+- Version 1.5.0 was tested on a real PSP. **1.6.0 has so far only been run on
+  the host and in PPSSPP.**
+- Rules and values follow the Lua source of 1.0.1o-FULL. Changes are listed with
+  their source lines in [docs/rules_1_0_1o.md](docs/rules_1_0_1o.md) and
+  [docs/plan/S1.md](docs/plan/S1.md).
+- Host tests: HOSTLINE. In-engine self-tests in PPSSPP: SELFLINE.
 - Seed parity with Balatro 1.0.1o-FULL (same seed, same run): the LuaJIT
-  random generator, pseudohash and pseudoseed, and every shop, pack, boss,
-  tag, voucher and in-round roll are checked against the real game's Lua (run
+  random generator, pseudohash and pseudoseed, and shop, pack, boss, tag,
+  voucher and in-round rolls are checked against the real game's Lua (run
   headless), and the generator on the emulated PSP CPU
-  (`scripts/check_psp_parity.ps1`). The owner has also verified it on real PSP
-  hardware.
+  (`scripts/check_psp_parity.ps1`).
 - Run saves from before format v11 are not loaded.
 
 ## Install

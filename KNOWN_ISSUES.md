@@ -2,7 +2,9 @@
 
 Where PSPalatroRedux differs from Balatro 1.0.1o-FULL, and what is not done
 yet. Anything not listed here aims to match the game. What changed to get
-there is in [docs/rules_1_0_1o.md](docs/rules_1_0_1o.md).
+there is in [docs/rules_1_0_1o.md](docs/rules_1_0_1o.md). This is a summary; the
+full list of differences found is in [docs/audit/ALL.md](docs/audit/ALL.md)
+(written before 1.6.0 fixed its S1 items).
 
 ## Not in this port
 
@@ -12,10 +14,8 @@ there is in [docs/rules_1_0_1o.md](docs/rules_1_0_1o.md).
   in the game; that roll cannot happen here.
 - **Deck stickers.** Wins are recorded per joker, not per deck, so deck backs
   carry no stake sticker.
-- **Unlocks.** Jokers, vouchers and decks are never locked. Only stakes can be,
-  with **Unlock All** off, and they unlock for all decks at once.
-- **Restart with the same seed.** The pause menu has no entry for it. Use New
-  Run and type the seed. A typed seed records no joker wins, as in the game.
+- **Unlock pop-ups and tutorial lessons.** Things unlock without a message, and
+  the first run has the scripted seed and shop but no lessons.
 
 ## Display
 
