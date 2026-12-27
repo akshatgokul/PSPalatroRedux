@@ -16,6 +16,12 @@
 void shop_set_inflation(int inflation);
 void shop_inflate(struct GameState *state);
 
+// calculate_reroll_cost (common_events.lua:2263): sets shop.current_reroll_cost. `paid`: a paid reroll just happened.
+void shop_update_reroll_cost(struct GameState *state, bool paid);
+
+// Chaos the Clown came (+1) or went (-1).
+void shop_add_free_rerolls(struct GameState *state, int count);
+
 // $ surcharge added by an edition (0 for CARD_EDITION_BASE).
 int shop_edition_surcharge(int edition);
 

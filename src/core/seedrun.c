@@ -396,6 +396,7 @@ BalaState *seedrun_state(const struct GameState *state)
     st->hand_visible[BHAND_FIVE_OF_A_KIND] = state->five_of_a_kind_enabled;
 
     // Same indices as active_tags, so a spent one can be found again.
+    _Static_assert(MAX_ACTIVE_TAGS <= BALA_MAX_TAGS, "tags do not fit");
     for (int i = 0; i < state->active_tag_count; i++)
         st->tags[st->tag_count++] = (BalaTag){ .tag = TAG_ID[state->active_tags[i].type] };
 
@@ -697,8 +698,8 @@ bool seedrun_shop_item(struct GameState *state, int slot)
     int left = 0;
     for (int i = 0; i < state->active_tag_count; i++)
     {
-        if (st->tags[i].triggered) item->free_override = true;
-        else state->active_tags[left++] = state->active_tags[i];
+        if (st->tags[i].triggered == 0) state->active_tags[left++] = state->active_tags[i];
+        else if (st->tags[i].triggered != BTAG_NOPE) item->free_override = true;
     }
     state->active_tag_count = left;
     return true;

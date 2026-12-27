@@ -466,6 +466,10 @@ static void write_core(SaveCursor *c, const struct GameState *state)
     cur_w32(c, (uint32_t)state->current_blinds[2].type);
     cur_w8(c, state->joker_pool_flags);
     cur_w8(c, (uint8_t)state->blind_state.ox_most_played_hand);
+    // v11, shop and economy
+    cur_w32(c, (uint32_t)state->inflation);
+    cur_w32(c, (uint32_t)state->shop.free_rerolls);
+    cur_w32(c, (uint32_t)state->shop.current_reroll_cost);
 }
 
 // ---------- extension block ----------
@@ -690,8 +694,6 @@ static void write_payload(SaveCursor *c, const struct GameState *state)
     write_draws(c, state);
     write_core(c, state);
     write_ext(c, state);
-    // Inflation counter: optional trailing byte (1-127), absent when 0, so older saves and every other run are unchanged
-    if (state->inflation > 0) cur_w8(c, (uint8_t)CLAMP(state->inflation, 1, 127));
 }
 
 bool save_serialize(const struct GameState *state, uint8_t *buffer, size_t buffer_size)
@@ -1115,6 +1117,10 @@ static bool deserialize_checked(struct GameState *state, const uint8_t *buffer, 
     if (!cur_r8(c, &state->joker_pool_flags)) return false;
     if (!cur_r8(c, &small) || small >= GAME_POKER_HAND_COUNT) return false;
     state->blind_state.ox_most_played_hand = small;
+    READ_U32(state->inflation);
+    READ_U32(state->shop.free_rerolls);
+    READ_U32(state->shop.current_reroll_cost);
+    if (state->inflation < 0 || state->shop.free_rerolls < 0 || state->shop.current_reroll_cost < 0) return false;
     if (state->shop.total_items < 0 || state->shop.total_items > MAX_ITEM_TYPES ||
         state->current_blinds[2].type < 0 || state->current_blinds[2].type >= GAME_BLIND_TYPE_COUNT) return false;
     if (state->blind < GAME_BLIND_SMALL || state->blind > 2 ||
@@ -1136,13 +1142,6 @@ static bool deserialize_checked(struct GameState *state, const uint8_t *buffer, 
     #undef READ_U32
 
     if (!read_ext(c, state)) return false;
-    state->inflation = 0;
-    if (c->pos < c->size)
-    {
-        uint8_t infl;
-        if (!cur_r8(c, &infl) || infl < 1 || infl > 127) return false;
-        state->inflation = infl;
-    }
 
     return !c->overflow && c->pos == c->size;
 }

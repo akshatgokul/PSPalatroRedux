@@ -2,6 +2,7 @@
 #include "jokers.h"
 #include "ljrng.h"
 #include "seedrun.h"
+#include "shop.h"
 #include "rng.h"
 #include "decks.h"
 
@@ -100,7 +101,11 @@ static void keep_only_joker(struct GameState *gs, int keep)
             if (gs->jokers.jokers[dst].edition == CARD_EDITION_NEGATIVE) neg++;
             dst++;
         }
-        else joker_on_deck_change(gs, &gs->jokers.jokers[i], -1);
+        else
+        {
+            if (gs->jokers.jokers[i].type == JOKER_TYPE_CHAOS_THE_CLOWN && !gs->jokers.jokers[i].debuffed) shop_add_free_rerolls(gs, -1);
+            joker_on_deck_change(gs, &gs->jokers.jokers[i], -1);
+        }
     }
     gs->jokers.joker_count = (uint16_t)dst;
     gs->jokers.negative_count = (uint16_t)neg;
@@ -256,6 +261,7 @@ void spectral_use(struct GameState *gs, int type, struct SpectralResult *res)
             if (gs->jokers.joker_count < MAX_JOKERS)
             {
                 gs->jokers.jokers[gs->jokers.joker_count++] = copy;
+                if (copy.type == JOKER_TYPE_CHAOS_THE_CLOWN && !copy.debuffed) shop_add_free_rerolls(gs, 1);
                 joker_on_deck_change(gs, &copy, 1);
             }
             break;

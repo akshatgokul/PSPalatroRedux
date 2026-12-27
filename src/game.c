@@ -693,17 +693,29 @@ bool game_buy_voucher()
     if (!g_game_state.shop.vouchers[slot].available) return false;
 
     int prev_total_items = g_game_state.shop.total_items;
-    if (!voucher_buy_from_shop(&g_game_state, slot, game_util_has_joker_type(JOKER_TYPE_CREDIT_CARD)))
+    if (!voucher_buy_from_shop(&g_game_state, slot, game_util_get_real_joker_type_count(JOKER_TYPE_CREDIT_CARD)))
     {
         audio_play_sfx(SFX_CANCEL, 1.0f);
         return false;
     }
     audio_play_sfx(SFX_OTHER1, 1.0f);
 
-    // Overstock / Overstock Plus: immediately stock the newly added shop card slot
+    // Overstock / Overstock Plus (common_events.lua:1112): the unsold cards close up, then every free place is stocked
     if (g_game_state.shop.total_items > prev_total_items)
     {
-        for (int s = prev_total_items; s < g_game_state.shop.total_items; s++)
+        int left = 0;
+        for (int s = 0; s < prev_total_items; s++)
+        {
+            if (!g_game_state.shop.items[s].available) continue;
+            if (s != left)
+            {
+                g_game_state.shop.items[left] = g_game_state.shop.items[s];
+                g_game_state.shop.items[s].available = false;
+                g_seedrun.shop_sort_id[left] = g_seedrun.shop_sort_id[s];
+            }
+            left++;
+        }
+        for (int s = left; s < g_game_state.shop.total_items; s++)
         {
             if (game_shop_stock_slot(s)) g_game_state.shop.item_count++;
         }
@@ -725,7 +737,7 @@ bool game_buy_voucher()
 
 bool game_reroll_boss_blind()
 {
-    bool rerolled = voucher_reroll_boss(&g_game_state, g_blind_types, game_util_has_joker_type(JOKER_TYPE_CREDIT_CARD));
+    bool rerolled = voucher_reroll_boss(&g_game_state, g_blind_types, game_util_get_real_joker_type_count(JOKER_TYPE_CREDIT_CARD));
     audio_play_sfx(rerolled ? SFX_COIN2 : SFX_CANCEL, 1.0f);
     return rerolled;
 }
@@ -894,83 +906,41 @@ static bool game_shop_buy_item(bool use_item)
     int idx = g_game_state.highlighted_item;
     int price = game_util_get_shop_item_buy_price(idx);
 
-    if (g_game_state.shop.items[idx].type == ITEM_TYPE_JOKER)
-    {
-        if (g_game_state.shop.items[idx].info.joker.edition != CARD_EDITION_NEGATIVE && !game_util_is_joker_slot_available()) return false;
+    struct Item *item = &g_game_state.shop.items[idx];
+    bool consumable = item->type == ITEM_TYPE_PLANET || item->type == ITEM_TYPE_TAROT || item->type == ITEM_TYPE_SPECTRAL;
 
-        if (!game_util_can_buy(price)) return false;
+    if (use_item && !consumable) return false;      // button_callbacks.lua:77
+    if (!game_util_can_buy(price)) return false;
+
+    if (item->type == ITEM_TYPE_JOKER)
+    {
+        // button_callbacks.lua:2396: a Negative brings its own slot, but a row over its limit is still full
+        int limit = g_game_state.joker_slots + g_game_state.jokers.negative_count + (item->info.joker.edition == CARD_EDITION_NEGATIVE ? 1 : 0);
+        if (g_game_state.jokers.joker_count >= limit) return false;
 
         g_game_state.wealth -= price;
         shop_inflate(&g_game_state);
-
-        if (!use_item) automated_event_set(AUTOMATED_EVENT_BUY_JOKER, 0);
+        automated_event_set(AUTOMATED_EVENT_BUY_JOKER, 0);
 
         return true;
     }
-    else if (g_game_state.shop.items[idx].type == ITEM_TYPE_PLANET)
+    else if (consumable)
     {
         if (!use_item && !game_util_is_consumable_slot_available()) return false;
-
-        if (!game_util_can_buy(price)) return false;
+        if (use_item && item->type == ITEM_TYPE_TAROT && !game_util_can_tarot_be_used(item->info.tarot.type, false)) return false;
+        if (use_item && item->type == ITEM_TYPE_SPECTRAL && !game_util_can_spectral_be_used(item->info.spectral.type)) return false;
 
         g_game_state.wealth -= price;
-        if (!use_item) shop_inflate(&g_game_state);
-
-        if (!use_item) automated_event_set(AUTOMATED_EVENT_BUY_CONSUMABLE, 0);
-        if (use_item) automated_event_set(AUTOMATED_EVENT_USE_PLANET, 0);
-
-        return true;
-    }
-    else if (g_game_state.shop.items[idx].type == ITEM_TYPE_TAROT)
-    {
-        if (!use_item && !game_util_is_consumable_slot_available()) return false;
-
-        struct Tarot *tarot = &(g_game_state.shop.items[idx].info.tarot);
-
-        if (!use_item)
-        {
-            if (!game_util_can_buy(price)) return false;
-            g_game_state.wealth -= price;
-            shop_inflate(&g_game_state);
-            automated_event_set(AUTOMATED_EVENT_BUY_CONSUMABLE, 0);
-        }
-
-        if (use_item)
-        {
-            if (!game_util_can_tarot_be_used(tarot->type, false)) return false;
-            if (!game_util_can_buy(price)) return false;
-            g_game_state.wealth -= price;
-            automated_event_set(AUTOMATED_EVENT_USE_TAROT, 0);
-        }
-
-        return true;
-    }
-    else if (g_game_state.shop.items[idx].type == ITEM_TYPE_SPECTRAL)
-    {
-        if (!use_item && !game_util_is_consumable_slot_available()) return false;
-
-        struct Spectral *spectral = &(g_game_state.shop.items[idx].info.spectral);
-        if (!game_util_can_buy(price)) return false;
-
-        if (!use_item)
-        {
-            g_game_state.wealth -= price;
-            shop_inflate(&g_game_state);
-            automated_event_set(AUTOMATED_EVENT_BUY_CONSUMABLE, 0);
-        }
-        else
-        {
-            if (!game_util_can_spectral_be_used(spectral->type)) return false;
-            g_game_state.wealth -= price;
-            automated_event_set(AUTOMATED_EVENT_USE_TAROT, 0);
-        }
+        shop_inflate(&g_game_state);
+        // spectrals share the tarot use event
+        automated_event_set(!use_item ? AUTOMATED_EVENT_BUY_CONSUMABLE :
+                            item->type == ITEM_TYPE_PLANET ? AUTOMATED_EVENT_USE_PLANET : AUTOMATED_EVENT_USE_TAROT, 0);
 
         return true;
     }
     else if (g_game_state.shop.items[idx].type == ITEM_TYPE_CARD)
     {
         struct Card *shop_card = &(g_game_state.shop.items[idx].info.card);
-        if (!game_util_can_buy(price)) return false;
 
         struct Card *new_card = game_set_new_card();
         if (new_card == NULL) return false;
@@ -1256,6 +1226,7 @@ void game_sell_joker()
 
 void game_remove_joker(int index)
 {
+    if (game_util_get_real_joker_type(index) == JOKER_TYPE_CHAOS_THE_CLOWN) shop_add_free_rerolls(&g_game_state, -1);
     joker_on_deck_change(&g_game_state, &g_game_state.jokers.jokers[index], -1);
     if (g_game_state.jokers.jokers[index].edition == CARD_EDITION_NEGATIVE) g_game_state.jokers.negative_count--;
     for(int j = index+1; j < g_game_state.jokers.joker_count; j++)
@@ -2215,9 +2186,11 @@ void game_start_shop(bool init)
             g_game_state.current_blinds[2] = g_blind_types[seedrun_get_new_boss(&g_game_state)];
         }
         g_game_state.shop.rerolls = 0;
+        g_game_state.shop.free_rerolls = game_util_get_real_joker_type_count(JOKER_TYPE_CHAOS_THE_CLOWN);
 
         voucher_shop_enter(&g_game_state);
         tag_on_shop_start(&g_game_state);
+        shop_update_reroll_cost(&g_game_state, false);
         for (int i = 0; i < g_game_state.shop.total_vouchers; i++)
         {
             game_init_draw_object(&g_game_state.shop.vouchers[i].draw);
@@ -2240,7 +2213,10 @@ void game_shop_reroll()
 
     g_game_state.wealth -= game_util_get_reroll_cost();
 
-    g_game_state.shop.rerolls++;
+    // button_callbacks.lua:2867: a free reroll does not raise the price
+    bool paid = g_game_state.shop.free_rerolls == 0;
+    if (!paid) g_game_state.shop.free_rerolls--;
+    shop_update_reroll_cost(&g_game_state, paid);
 
     // Flash Card: +2 Mult per reroll in the shop (not Blueprint-copied)
     for (int i = 0; i < g_game_state.jokers.joker_count; i++)
@@ -2402,6 +2378,7 @@ void game_refresh_debuffs(struct Card *card)
 
 static void game_on_joker_added(int type)
 {
+    if (type == JOKER_TYPE_CHAOS_THE_CLOWN) shop_add_free_rerolls(&g_game_state, 1);
     joker_on_deck_change(&g_game_state, &g_game_state.jokers.jokers[g_game_state.jokers.joker_count - 1], 1);
     if (g_game_state.stage != GAME_STAGE_INGAME) return;
 

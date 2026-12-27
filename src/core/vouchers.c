@@ -126,10 +126,7 @@ bool voucher_redeem(struct GameState *state, int type)
     if (state->vouchers_owned[type] && type != VOUCHER_BLANK) return false;
 
     state->vouchers_owned[type] = true;
-    if (state->current_ante_voucher == type)
-    {
-        state->current_ante_voucher = -1;
-    }
+    state->current_ante_voucher = -1;   // card.lua:1850: whichever voucher it was
 
     switch (type)
     {
@@ -143,7 +140,8 @@ bool voucher_redeem(struct GameState *state, int type)
 
         case VOUCHER_REROLL_SURPLUS:
         case VOUCHER_REROLL_GLUT:
-            state->shop.reroll_cost = MAX(0, state->shop.reroll_cost - 2);
+            state->shop.reroll_cost -= 2;
+            state->shop.current_reroll_cost = MAX(0, state->shop.current_reroll_cost - 2);   // card.lua:1928: also under a D6 Tag
             break;
 
         case VOUCHER_CRYSTAL_BALL:
@@ -166,12 +164,12 @@ bool voucher_redeem(struct GameState *state, int type)
 
         case VOUCHER_HIEROGLYPH:
             state->ante -= 1;
-            state->total_hands = MAX(1, state->total_hands - 1);
+            state->total_hands -= 1;        // no floor (card.lua:1962), game_util_get_hands has one
             break;
 
         case VOUCHER_PETROGLYPH:
             state->ante -= 1;
-            state->total_discards = MAX(0, state->total_discards - 1);
+            state->total_discards -= 1;
             break;
 
         case VOUCHER_PAINT_BRUSH:
@@ -187,7 +185,7 @@ bool voucher_redeem(struct GameState *state, int type)
     return true;
 }
 
-bool voucher_buy_from_shop(struct GameState *state, int slot_index, bool has_credit_card)
+bool voucher_buy_from_shop(struct GameState *state, int slot_index, int credit_cards)
 {
     if (slot_index < 0 || slot_index >= state->shop.total_vouchers) return false;
     if (!state->shop.vouchers[slot_index].available) return false;
@@ -196,7 +194,7 @@ bool voucher_buy_from_shop(struct GameState *state, int slot_index, bool has_cre
     if (type < 0 || type >= VOUCHER_TYPE_COUNT || !voucher_can_appear(state, type)) return false;
 
     int price = voucher_buy_price(state);
-    int min_wealth = has_credit_card ? -20 : 0;
+    int min_wealth = -20 * credit_cards;
     if (state->wealth - price < min_wealth) return false;
 
     state->wealth -= price;
@@ -329,7 +327,7 @@ bool voucher_observatory_matches(const struct GameState *state, int consumable_i
     return item->planet.type == expected_planet;
 }
 
-bool voucher_can_reroll_boss(const struct GameState *state, bool has_credit_card)
+bool voucher_can_reroll_boss(const struct GameState *state, int credit_cards)
 {
     if (state->stage != GAME_STAGE_BLINDS) return false;
     if (!voucher_is_owned(state, VOUCHER_DIRECTORS_CUT) && !voucher_is_owned(state, VOUCHER_RETCON))
@@ -341,13 +339,13 @@ bool voucher_can_reroll_boss(const struct GameState *state, bool has_credit_card
         return false;
     }
 
-    int min_wealth = has_credit_card ? -20 : 0;
+    int min_wealth = -20 * credit_cards;
     return (state->wealth - VOUCHER_BOSS_REROLL_COST) >= min_wealth;
 }
 
-bool voucher_reroll_boss(struct GameState *state, const struct BlindType blind_types[GAME_BLIND_TYPE_COUNT], bool has_credit_card)
+bool voucher_reroll_boss(struct GameState *state, const struct BlindType blind_types[GAME_BLIND_TYPE_COUNT], int credit_cards)
 {
-    if (!voucher_can_reroll_boss(state, has_credit_card)) return false;
+    if (!voucher_can_reroll_boss(state, credit_cards)) return false;
 
     state->wealth -= VOUCHER_BOSS_REROLL_COST;
     state->boss_rerolled_this_ante = true;

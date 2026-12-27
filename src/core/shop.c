@@ -23,8 +23,25 @@ void shop_set_inflation(int inflation) { s_inflation = inflation > 0 ? inflation
 
 void shop_inflate(struct GameState *state)
 {
-    state->inflation = MIN(127, MAX(0, state->inflation) + challenge_inflation_step(challenge_active()));
+    state->inflation = MAX(0, state->inflation) + challenge_inflation_step(challenge_active());
     shop_set_inflation(state->inflation);
+}
+
+void shop_update_reroll_cost(struct GameState *state, bool paid)
+{
+    if (state->shop.free_rerolls > 0)
+    {
+        state->shop.current_reroll_cost = 0;
+        return;
+    }
+    if (paid) state->shop.rerolls++;
+    state->shop.current_reroll_cost = (state->shop_d6_active ? 0 : state->shop.reroll_cost) + state->shop.rerolls;
+}
+
+void shop_add_free_rerolls(struct GameState *state, int count)
+{
+    state->shop.free_rerolls = MAX(0, state->shop.free_rerolls + count);
+    shop_update_reroll_cost(state, false);
 }
 
 int shop_apply_discount(int price, int discount_percent)

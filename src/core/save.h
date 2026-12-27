@@ -7,7 +7,8 @@
 // v11 = seed and draw state (the per-key RNG table of core/ljrng and g_seedrun), the run, then an extension block
 // (queued tag packs and, for a "live" snapshot, the in-round / shop state). Runs of v6 and v7 used another
 // random generator, v8 lacks the sort ids of jokers and consumables, v9 follows the rules of 1.0.0n and v10 starts a round over
-// without what the select-blind Jokers did and lacks the fields of the S1 fixes: like any other version
+// without what the select-blind Jokers did and lacks the fields of the S1 fixes
+// (the free reroll counter and current reroll price among them): like any other version
 // they are refused with SAVE_RESULT_UNKNOWN_VERSION so the caller can keep the file.
 
 #include <stdint.h>

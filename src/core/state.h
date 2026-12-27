@@ -677,8 +677,8 @@ struct Consumables
 #define TAG_TYPE_COUNT 24
 #define DECK_TYPE_COUNT 15
 #define STAKE_COUNT 8
-#define MAX_ACTIVE_TAGS 32
-#define MAX_PENDING_TAG_PACKS 16
+#define MAX_ACTIVE_TAGS 128         // at most BALA_MAX_TAGS
+#define MAX_PENDING_TAG_PACKS 128
 
 struct ShopVoucher
 {
@@ -834,7 +834,7 @@ struct GameState
     int selected_deck;
     int selected_stake;
     int challenge;                  // -1 = none, else index into g_challenges (core/challenges.h)
-    int inflation;                  // Inflation challenge: +1 to every shop price per buy / pack open (saved in the ext live byte, cap 127)
+    int inflation;                  // Inflation challenge: +1 to every shop price per buy / pack open 
     bool endless;                   // You Win panel answered with Endless Mode
     uint8_t joker_pool_flags;       // bit 0: gros_michel_extinct, mirrored from g_joker_types[CAVENDISH].enabled (game.c packs/unpacks)
 
@@ -842,8 +842,10 @@ struct GameState
     {
         int total_items;
         int total_boosters;
-        int rerolls;
-        int reroll_cost;
+        int rerolls;                // paid rerolls in this shop, each adds $1 (reroll_cost_increase)
+        int reroll_cost;            // base price: 5, less with Reroll Surplus / Glut
+        int free_rerolls;           // Chaos the Clown
+        int current_reroll_cost;    // what the next reroll costs
         struct Item items[MAX_ITEM_TYPES];
         int item_count;
         struct

@@ -672,8 +672,7 @@ void game_input_update_shop_singles(bool no_input)
         {
             game_shop_buy_highlighted_item(false);
         }
-
-        if (input_was_button_pressed(INPUT_BUTTON_LEFT_TRIGGER))
+        else if (input_was_button_pressed(INPUT_BUTTON_LEFT_TRIGGER))
         {
             game_shop_buy_highlighted_item(true);
         }

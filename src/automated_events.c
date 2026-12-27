@@ -3057,6 +3057,7 @@ bool automated_event_sell_joker()
                 joker_on_deck_change(&g_game_state, copy, 1);
                 growth += MAX(0, joker_hand_size_bonus(copy));
                 event_add_show_text_joker(sold_idx, SCORE_NUMBER_TEXT_FILTER, "Duplicated!", 30);
+                if (game_util_get_real_joker_type(g_game_state.jokers.joker_count - 1) == JOKER_TYPE_CHAOS_THE_CLOWN) shop_add_free_rerolls(&g_game_state, 1);
             }
         }
         // Verdant Leaf: all cards debuffed until 1 Joker sold
@@ -4102,8 +4103,8 @@ bool automated_event_open_booster()
         if (!from_tag)
         {
             g_game_state.wealth -= game_util_get_shop_booster_buy_price(g_game_state.highlighted_item);
-            shop_inflate(&g_game_state);
         }
+        shop_inflate(&g_game_state);    // card.lua:1800: free tag packs too
 
         // Hallucination: 1 in 2 chance to create a Tarot when any Booster Pack opens
         // (Blueprint/Brainstorm compatible)

@@ -104,7 +104,7 @@ shake) are effects the port does not have.
 
 ## Saves
 
-Run saves are version 11: the round after the select-blind Jokers, exact XMult sums, The Ox's target, the ranks The Idol and Mail-In Rebate test, and Hiker chips in 32 bits. Older run saves are refused, not deleted.
+Run saves are version 11: the round after the select-blind Jokers, exact XMult sums, The Ox's target, the ranks The Idol and Mail-In Rebate test, and Hiker chips in 32 bits. Older run saves are refused, not deleted. Also stored: the free reroll counter, the current reroll price and an unlimited inflation.
 
 ## Checked and already right
 

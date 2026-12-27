@@ -85,7 +85,7 @@ int voucher_buy_price(const struct GameState *state);
 bool voucher_redeem(struct GameState *state, int type);
 
 // Buy and redeem the voucher in shop slot `slot_index` (checks funds and deducts wealth).
-bool voucher_buy_from_shop(struct GameState *state, int slot_index, bool has_credit_card);
+bool voucher_buy_from_shop(struct GameState *state, int slot_index, int credit_cards);
 
 // --- Passive effect accessors ---
 
@@ -119,8 +119,8 @@ int voucher_shop_card_buy_price(const struct GameState *state, const struct Card
 bool voucher_observatory_matches(const struct GameState *state, int consumable_idx, int poker_hand);
 
 // Director's Cut (1x/ante) / Retcon (unlimited): can reroll current ante's Boss Blind for $10.
-bool voucher_can_reroll_boss(const struct GameState *state, bool has_credit_card);
+bool voucher_can_reroll_boss(const struct GameState *state, int credit_cards);
 
 // Reroll the current ante's Boss Blind (charges $10, marks boss_rerolled_this_ante,
 // draws the next boss). Returns true on success.
-bool voucher_reroll_boss(struct GameState *state, const struct BlindType blind_types[GAME_BLIND_TYPE_COUNT], bool has_credit_card);
+bool voucher_reroll_boss(struct GameState *state, const struct BlindType blind_types[GAME_BLIND_TYPE_COUNT], int credit_cards);

@@ -134,7 +134,7 @@ static uint32_t state_hash(void)
     }
     else if (s->stage == GAME_STAGE_SHOP)
     {
-        hi(s->shop.total_items); hi(s->shop.total_boosters); hi(s->shop.rerolls); hi(s->shop.reroll_cost); hi(s->shop.item_count);
+        hi(s->shop.total_items); hi(s->shop.total_boosters); hi(s->shop.rerolls); hi(s->shop.reroll_cost); hi(s->shop.free_rerolls); hi(s->shop.current_reroll_cost); hi(s->shop.item_count);
         hi(s->shop.booster_count); hi(s->shop.voucher_count); hi(s->shop.total_vouchers);
         for (int i = 0; i < s->shop.total_items; i++) h_item(&s->shop.items[i]);
         for (int i = 0; i < s->shop.total_boosters; i++)

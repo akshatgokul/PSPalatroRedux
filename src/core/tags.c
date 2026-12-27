@@ -224,6 +224,7 @@ void tag_resolve_immediate(struct GameState *state,
                 {
                     state->current_blinds[2] = blind_types[seedrun_get_new_boss(state)];
                 }
+                state->boss_rerolled_this_ante = true;      // button_callbacks.lua:2802: uses up Director's Cut
                 local.boss_rerolls++;
                 break;
             }

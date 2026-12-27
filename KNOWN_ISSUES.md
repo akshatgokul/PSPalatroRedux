@@ -37,7 +37,7 @@ there is in [docs/rules_1_0_1o.md](docs/rules_1_0_1o.md).
 
 ## Saves
 
-- **Run saves older than format v10 are refused** and Continue is greyed out.
+- **Run saves older than format v11 are refused** and Continue is greyed out.
   Profiles (stats, stake unlocks) from older versions still load, with no joker
   wins recorded.
 - **Checkpoints and snapshots.** The game checkpoints when a run starts, on

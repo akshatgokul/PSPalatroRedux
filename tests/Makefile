@@ -72,7 +72,8 @@ TESTS = test_main.c \
         test_challenge_wiring.c \
         test_challenge_rules.c \
         test_seedparity.c \
-        test_options.c
+        test_options.c \
+        test_shop.c
 
 tests_run.exe: $(CORE) $(ENGINE) $(TESTS)
 	$(CC) $(CFLAGS) -I../src -o tests_run.exe $(CORE) $(ENGINE) $(TESTS) -lm

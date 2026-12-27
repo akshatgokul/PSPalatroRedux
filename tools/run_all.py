@@ -39,7 +39,7 @@ def includes_engine(src):
 
 def compile_one(src):
     obj = os.path.join(BUILD, os.path.basename(src)[:-2] + ".o")
-    if os.path.basename(src) in ENGINE or os.path.basename(src) in ("host_stubs.c", "test_game.c", "test_robust.c", "test_options.c"):
+    if os.path.basename(src) in ENGINE or os.path.basename(src) in ("host_stubs.c", "test_game.c", "test_robust.c", "test_options.c", "test_shop.c"):
         r = run([GCC, *ENGINE_FLAGS, "-c", src, "-o", obj])
         return src, obj, r
     if includes_engine(src):

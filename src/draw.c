@@ -379,7 +379,8 @@ void game_draw_card_hint(struct Card *card)
     char name[64];
     game_set_card_name(card, name);
     float height = game_hint_height(line_count, -1, -1);
-    float top = card->draw.y - height - 6.0f;
+    float gap = g_game_state.input_focused_zone == INPUT_FOCUSED_ZONE_SHOP_SINGLES ? 18.0f : 6.0f;   // clear of the price tag
+    float top = card->draw.y - height - gap;
     if (top < 4.0f) top = card->draw.y + CARD_HEIGHT + 6.0f;
     game_draw_hint(&card->draw, top, name, lines, line_count, NULL, -1, -1);
 }
@@ -1001,9 +1002,6 @@ void game_draw_booster(struct BoosterPack *booster)
         1 + (booster_type->u) * (TEXTURE_CARD_WIDTH + 2),
         1 + (booster_type->v - tex_booster_y * 5) * (TEXTURE_CARD_HEIGHT + 2),
         TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT, COLOR_WHITE, booster->draw.angle);
-    struct DrawObject price_draw = booster->draw;
-    price_draw.x += (BOOSTER_WIDTH - CARD_WIDTH) / 2.0f;
-    game_draw_price_tag(&price_draw, game_util_get_booster_price(booster));
 }
 
 void game_draw_shop_singles()
@@ -1012,24 +1010,17 @@ void game_draw_shop_singles()
     {
         if (!g_game_state.shop.items[i].available) continue;
 
-        if (g_game_state.shop.items[i].type == ITEM_TYPE_JOKER)
+        struct Item *item = &g_game_state.shop.items[i];
+        struct DrawObject *draw = NULL;
+        switch (item->type)
         {
-            struct Joker *joker = &(g_game_state.shop.items[i].info.joker);
-            game_draw_joker(joker);
-            game_draw_price_tag(&joker->draw, game_util_get_joker_buy_price(joker));
+            case ITEM_TYPE_JOKER:    game_draw_joker(&item->info.joker);       draw = &item->info.joker.draw;    break;
+            case ITEM_TYPE_CARD:     game_draw_card(&item->info.card, NULL);   draw = &item->info.card.draw;     break;
+            case ITEM_TYPE_PLANET:   game_draw_planet(&item->info.planet);     draw = &item->info.planet.draw;   break;
+            case ITEM_TYPE_TAROT:    game_draw_tarot(&item->info.tarot);       draw = &item->info.tarot.draw;    break;
+            case ITEM_TYPE_SPECTRAL: game_draw_spectral(&item->info.spectral); draw = &item->info.spectral.draw; break;
         }
-        else if (g_game_state.shop.items[i].type == ITEM_TYPE_PLANET)
-        {
-            struct Planet *planet = &(g_game_state.shop.items[i].info.planet);
-            game_draw_planet(planet);
-            game_draw_price_tag(&planet->draw, game_util_get_planet_buy_price(planet));
-        }
-        else if (g_game_state.shop.items[i].type == ITEM_TYPE_TAROT)
-        {
-            struct Tarot *tarot = &(g_game_state.shop.items[i].info.tarot);
-            game_draw_tarot(tarot);
-            game_draw_price_tag(&tarot->draw, game_util_get_tarot_buy_price(tarot));
-        }
+        if (draw != NULL) game_draw_price_tag(draw, game_util_get_shop_item_buy_price(i));
     }
 }
 void game_draw_shop_boosters()
@@ -1040,6 +1031,9 @@ void game_draw_shop_boosters()
 
         struct BoosterPack *booster = &(g_game_state.shop.boosters[i].booster);
         game_draw_booster(booster);
+        struct DrawObject price_draw = booster->draw;
+        price_draw.x += (BOOSTER_WIDTH - CARD_WIDTH) / 2.0f;
+        game_draw_price_tag(&price_draw, game_util_get_shop_booster_buy_price(i));
     }
 }
 
@@ -1123,6 +1117,7 @@ void game_draw_shop_selected_single()
             case ITEM_TYPE_CARD:   draw = &g_game_state.shop.items[g_game_state.highlighted_item].info.card.draw;   break;
             case ITEM_TYPE_PLANET: draw = &g_game_state.shop.items[g_game_state.highlighted_item].info.planet.draw; break;
             case ITEM_TYPE_TAROT:  draw = &g_game_state.shop.items[g_game_state.highlighted_item].info.tarot.draw;  break;
+            case ITEM_TYPE_SPECTRAL: draw = &g_game_state.shop.items[g_game_state.highlighted_item].info.spectral.draw; break;
             default: break;
         }
 
@@ -1130,7 +1125,7 @@ void game_draw_shop_selected_single()
         {
             game_draw_card_frame(draw);
             game_draw_item_button(draw, GAMEPAD_UI_RIGHT_TRIGGER, "Buy", NULL, COLOR_RED_BUTTON, false);
-            if (type == ITEM_TYPE_PLANET || type == ITEM_TYPE_TAROT)
+            if (type == ITEM_TYPE_PLANET || type == ITEM_TYPE_TAROT || type == ITEM_TYPE_SPECTRAL)
             {
                 game_draw_item_button(draw, GAMEPAD_UI_LEFT_TRIGGER, "Buy", "&Use", COLOR_GREEN_BUTTON, true);
             }
@@ -1142,6 +1137,7 @@ void game_draw_shop_selected_single()
             case ITEM_TYPE_CARD:   game_draw_card_hint(&(g_game_state.shop.items[g_game_state.highlighted_item].info.card));     break;
             case ITEM_TYPE_PLANET: game_draw_planet_hint(&(g_game_state.shop.items[g_game_state.highlighted_item].info.planet)); break;
             case ITEM_TYPE_TAROT:  game_draw_tarot_hint(&(g_game_state.shop.items[g_game_state.highlighted_item].info.tarot));   break;
+            case ITEM_TYPE_SPECTRAL: game_draw_spectral_hint(&(g_game_state.shop.items[g_game_state.highlighted_item].info.spectral)); break;
             default: break;
         }
     }
@@ -1492,7 +1488,7 @@ static void game_draw_blind_chip(struct BlindType *blind_type, float x, float y,
 
 // G.HUD_tags: every owned tag is its own sprite (a Double Tag gained twice shows as two), stacked
 // in a column on the free strip right of the play area, newest at the bottom. The stack keeps a
-// 1px gap up to 5 tags, then overlaps evenly so it never leaves the strip (32 tags max).
+// 1px gap up to 5 tags, then overlaps evenly so it never leaves the strip (MAX_ACTIVE_TAGS).
 static void game_draw_active_tags()
 {
     int count = g_game_state.active_tag_count;
@@ -1539,7 +1535,7 @@ void game_draw_left_info()
             if (reroll_owned)
             {
                 // create_UIBox_blind_select: "Reroll Boss / $10" under the prompt, greyed when unaffordable or used
-                bool enabled = voucher_can_reroll_boss(&g_game_state, game_util_has_joker_type(JOKER_TYPE_CREDIT_CARD));
+                bool enabled = voucher_can_reroll_boss(&g_game_state, game_util_get_real_joker_type_count(JOKER_TYPE_CREDIT_CARD));
                 float by = y + 31.0f;
                 draw_ui_button(left + 2.0f, by, width - 4.0f, 27.0f, enabled ? UI_RED : UI_GREY, false);
                 graphics_draw_text_center(font_small, "Reroll Boss", center, by + 7.0f, 1.0f, COLOR_WHITE);

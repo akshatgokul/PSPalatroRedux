@@ -43,7 +43,8 @@ typedef struct
     int32_t sort_id;    // creation order; shuffles sort by it first
 } BalaCard;
 
-typedef struct { uint8_t tag; uint8_t triggered; } BalaTag;
+typedef struct { uint8_t tag; uint8_t triggered; } BalaTag;     // triggered: 0 held, 1 spent, BTAG_NOPE spent for nothing
+#define BTAG_NOPE 2
 
 typedef struct
 {

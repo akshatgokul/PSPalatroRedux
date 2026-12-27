@@ -62,7 +62,7 @@ Not every rule matches the original. Known gaps are listed in
   headless), and the generator on the emulated PSP CPU
   (`scripts/check_psp_parity.ps1`). The owner has also verified it on real PSP
   hardware.
-- Run saves from before format v10 are not loaded.
+- Run saves from before format v11 are not loaded.
 
 ## Install
 

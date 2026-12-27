@@ -465,35 +465,33 @@ int game_util_get_new_planet_type(int excluded_planet_types[], int excluded_plan
 
 int game_util_get_planet_buy_price(struct Planet *planet)
 {
-    int price = joker_astronomer_planet_price(3, game_util_has_joker_type(JOKER_TYPE_ASTRONOMER));
-    if (price == 0) return 0;
-    return shop_apply_discount(price, game_util_get_discount_percent());
+    if (joker_astronomer_planet_price(3, game_util_has_joker_type(JOKER_TYPE_ASTRONOMER)) == 0) return 0;
+    return shop_joker_buy_price(3, planet->edition, game_util_get_discount_percent());
 }
 
 int game_util_get_planet_sell_price(struct Planet *planet)
 {
-    return 1 + planet->sell_bonus;
+    return shop_joker_sell_price(game_util_get_planet_buy_price(planet), planet->sell_bonus);
 }
 
 int game_util_get_tarot_buy_price(struct Tarot *tarot)
 {
-    return shop_apply_discount(3, game_util_get_discount_percent());
+    return shop_joker_buy_price(3, tarot->edition, game_util_get_discount_percent());
 }
 
 int game_util_get_tarot_sell_price(struct Tarot *tarot)
 {
-    return 1 + tarot->sell_bonus;
+    return shop_joker_sell_price(game_util_get_tarot_buy_price(tarot), tarot->sell_bonus);
 }
 
 int game_util_get_spectral_buy_price(struct Spectral *spectral)
 {
-    return shop_apply_discount(4, game_util_get_discount_percent());
+    return shop_joker_buy_price(4, spectral->edition, game_util_get_discount_percent());
 }
 
 int game_util_get_spectral_sell_price(struct Spectral *spectral)
 {
-    // cost 4 -> sell floor(4 / 2)
-    return 2 + spectral->sell_bonus;
+    return shop_joker_sell_price(game_util_get_spectral_buy_price(spectral), spectral->sell_bonus);
 }
 
 int game_util_get_card_buy_price(struct Card *card)
@@ -551,19 +549,13 @@ struct DrawObject *game_util_get_consumable_draw(struct ConsumableItem *item)
 
 int game_util_get_reroll_cost()
 {
-    if (game_util_get_joker_type_count(JOKER_TYPE_CHAOS_THE_CLOWN) >= (g_game_state.shop.rerolls + 1)) return 0;
-    int base = g_game_state.shop_d6_active ? 0 : g_game_state.shop.reroll_cost;
-    return MAX(0, g_game_state.shop.rerolls + base);
+    return g_game_state.shop.current_reroll_cost;
 }
 
 bool game_util_can_buy(float price)
 {
-    if (game_util_has_joker_type(JOKER_TYPE_CREDIT_CARD))
-    {
-        return g_game_state.wealth - price >= -20;
-    }
-
-    return g_game_state.wealth >= price;
+    // button_callbacks.lua:56, 112, 2077: free goods and rerolls ignore debt. card.lua:593: each Credit Card lends $20
+    return price <= 0 || g_game_state.wealth - price >= -20 * game_util_get_real_joker_type_count(JOKER_TYPE_CREDIT_CARD);
 }
 
 int game_util_get_default_focus_zone()
@@ -1108,6 +1100,7 @@ int game_util_get_hands()
 
     hands -= game_util_get_real_joker_type_count(JOKER_TYPE_TROUBADOUR);
 
+    // state_events.lua:293: the floor comes first; Burglar adds to it in the blind-select Joker loop (card.lua:2522)
     return MAX(1, hands);
 }
 

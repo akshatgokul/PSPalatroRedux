@@ -475,7 +475,11 @@ static bool create_from_tag(BalaState *st, BalaCard *card)
             int rares = 0;
             for (int j = 0; j < bala_pools[BPOOL_JOKER3].count; j++)
                 rares += st->owned[bala_pools[BPOOL_JOKER3].items[j]] > 0;
-            if (rares >= bala_pools[BPOOL_JOKER3].count) continue;
+            if (rares >= bala_pools[BPOOL_JOKER3].count)
+            {
+                t->triggered = BTAG_NOPE;
+                continue;
+            }
             *card = bala_create_card(st, BTYPE_JOKER, BAREA_SHOP, false, 1, false, BC_NONE, "rta");
         }
         else
