@@ -50,8 +50,7 @@ Not everything matches the original. The main gaps are listed in
 
 ## Status
 
-- Version 1.5.0 was tested on a real PSP. **1.6.0 has so far only been run on
-  the host and in PPSSPP.**
+- 1.6.0 has been tested on a real PSP, as well as on the host and in PPSSPP.
 - Rules and values follow the Lua source of 1.0.1o-FULL. Changes are listed with
   their source lines in [docs/rules_1_0_1o.md](docs/rules_1_0_1o.md).
 - Host tests: 35 suites, 969 cases, 0 failures. In-engine self-tests in PPSSPP: 9963 checks passed, 0 failed.
