@@ -134,9 +134,11 @@ static void game_util_build_hand_flags(struct HandEvalFlags *flags)
     flags->splash = game_util_has_joker_type(JOKER_TYPE_SPLASH);
 }
 
-// Evaluate the current played hand once and share the matches with the
-// "contains" predicates below (vanilla semantics, incl. back-fills).
-static int game_util_eval_played_hand(struct HandEval *eval)
+// The played hand is judged once and the "contains" predicates below read the matches (vanilla semantics, incl.
+// back-fills): state_events.lua:590 takes poker_hands before Vampire or Midas Mask change the cards.
+static struct HandEval s_played_eval;
+
+void game_util_eval_played_hand()
 {
     struct HandEvalFlags flags;
     game_util_build_hand_flags(&flags);
@@ -148,49 +150,37 @@ static int game_util_eval_played_hand(struct HandEval *eval)
         cards[i] = g_game_state.played_hand.cards[i];
     }
 
-    return hands_evaluate(cards, card_count, &flags, eval);
+    hands_evaluate(cards, card_count, &flags, &s_played_eval);
 }
 
 bool game_util_played_hand_contains_pair()
 {
-    struct HandEval eval;
-    game_util_eval_played_hand(&eval);
-    return hands_contains_pair(&eval);
+    return hands_contains_pair(&s_played_eval);
 }
 
 bool game_util_played_hand_contains_three_of_a_kind()
 {
-    struct HandEval eval;
-    game_util_eval_played_hand(&eval);
-    return hands_contains_three_of_a_kind(&eval);
+    return hands_contains_three_of_a_kind(&s_played_eval);
 }
 
 bool game_util_played_hand_contains_four_of_a_kind()
 {
-    struct HandEval eval;
-    game_util_eval_played_hand(&eval);
-    return hands_contains_four_of_a_kind(&eval);
+    return hands_contains_four_of_a_kind(&s_played_eval);
 }
 
 bool game_util_played_hand_contains_two_pair()
 {
-    struct HandEval eval;
-    game_util_eval_played_hand(&eval);
-    return hands_contains_two_pair(&eval);
+    return hands_contains_two_pair(&s_played_eval);
 }
 
 bool game_util_played_hand_contains_straight()
 {
-    struct HandEval eval;
-    game_util_eval_played_hand(&eval);
-    return hands_contains_straight(&eval);
+    return hands_contains_straight(&s_played_eval);
 }
 
 bool game_util_played_hand_contains_flush()
 {
-    struct HandEval eval;
-    game_util_eval_played_hand(&eval);
-    return hands_contains_flush(&eval);
+    return hands_contains_flush(&s_played_eval);
 }
 
 bool game_util_played_hand_contains_scoring_face()
@@ -686,7 +676,7 @@ bool game_util_has_scoring_cards_rank(int rank)
 
 bool game_util_is_card_face(struct Card *card)
 {
-    return joker_card_is_face(card, game_util_has_joker_type(JOKER_TYPE_PAREIDOLIA));
+    return !card->debuffed && joker_card_is_face(card, game_util_has_joker_type(JOKER_TYPE_PAREIDOLIA));     // card.lua:964
 }
 
 float game_util_get_item_position(int i, int item_count, float start_x, float width, float item_width)
@@ -743,7 +733,7 @@ void game_util_get_joker_hint_value(struct Joker *joker, char *dst)
     {
         case JOKER_TYPE_JOKER_STENCIL:
         {
-            sprintf(dst, "%d", (g_game_state.joker_slots + g_game_state.jokers.negative_count) - g_game_state.jokers.joker_count + 1);
+            sprintf(dst, "%d", joker_stencil_mult(&g_game_state));
             return;
         }
         case JOKER_TYPE_BLUE_JOKER:
@@ -964,12 +954,27 @@ void game_util_get_tarot_hint_value(struct Tarot *tarot, char *dst)
     sprintf(dst, "N/A");
 }
 
-bool game_util_can_tarot_be_used(int type)
+bool game_util_can_tarot_be_used(int type, bool owned)
 {
     struct TarotType *tarot_type = &g_tarot_types[type];
     if (tarot_type->min_targets > 0 && tarot_type->max_targets && (g_game_state.selected_cards_count < tarot_type->min_targets || g_game_state.selected_cards_count > tarot_type->max_targets)) return false;
     if (type == TAROT_TYPE_JUDGEMENT && !game_util_has_room_in_jokers()) return false;
-    if (type == TAROT_TYPE_FOOL && g_game_state.last_used_consumable_item_type == -1) return false;
+    // card.lua:1547
+    bool creates = type == TAROT_TYPE_FOOL || type == TAROT_TYPE_EMPEROR || type == TAROT_TYPE_PRIESTESS;
+    if (creates && !owned && !game_util_has_room_in_consumables()) return false;
+    if (type == TAROT_TYPE_FOOL)
+    {
+        return g_game_state.last_used_consumable_item_type != -1 &&
+            !(g_game_state.last_used_consumable_item_type == ITEM_TYPE_TAROT && g_game_state.last_used_consumable_tarot_planet_type == TAROT_TYPE_FOOL);
+    }
+    if (type == TAROT_TYPE_WHEEL_FORTUNE)
+    {
+        for (int i = 0; i < g_game_state.jokers.joker_count; i++)
+        {
+            if (g_game_state.jokers.jokers[i].edition == CARD_EDITION_BASE) return true;
+        }
+        return false;
+    }
     return true;
 }
 
@@ -1102,19 +1107,12 @@ int game_util_get_hands()
     int hands = g_game_state.total_hands;
 
     hands -= game_util_get_real_joker_type_count(JOKER_TYPE_TROUBADOUR);
-    hands += game_util_get_real_joker_type_count(JOKER_TYPE_BURGLAR) * 3;
 
     return MAX(1, hands);
 }
 
 int game_util_get_discards()
 {
-    // Burglar: "When a Blind is selected, gain +3 hands and lose all discards"
-    if (game_util_get_real_joker_type_count(JOKER_TYPE_BURGLAR) > 0)
-    {
-        return 0;
-    }
-
     int discards = g_game_state.total_discards;
 
     discards += game_util_get_real_joker_type_count(JOKER_TYPE_DRUNKARD);
@@ -1127,11 +1125,7 @@ int game_util_get_hand_size()
 {
     int hand_size = g_game_state.base_hand_size;
 
-    hand_size += game_util_get_real_joker_type_count(JOKER_TYPE_JUGGLER);
-    hand_size += game_util_get_real_joker_type_count(JOKER_TYPE_TROUBADOUR) * 2;
-    hand_size -= game_util_get_real_joker_type_count(JOKER_TYPE_MERRY_ANDY);
-    hand_size -= game_util_get_real_joker_type_count(JOKER_TYPE_STUNTMAN) * 2;
-    hand_size += joker_turtle_bean_hand_size_bonus(g_game_state.jokers.jokers, g_game_state.jokers.joker_count);
+    for (int i = 0; i < g_game_state.jokers.joker_count; i++) hand_size += joker_hand_size_bonus(&g_game_state.jokers.jokers[i]);
     hand_size += g_game_state.run_hand_size_modifier;
     hand_size += g_game_state.temp_hand_size_bonus;
     hand_size -= challenge_hand_size_penalty(challenge_active(), g_game_state.wealth);   // Luxury Tax

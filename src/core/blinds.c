@@ -125,12 +125,6 @@ void blind_on_start(struct GameState *state, bool smeared, bool pareidolia)
     state->blind_state.manacle_active = false;
     state->blind_state.chip_target_mult = 1.0;
 
-    state->blind_state.ox_most_played_hand =
-        (state->stats.most_played_poker_hand > GAME_POKER_HAND_NONE &&
-         state->stats.most_played_poker_hand < GAME_POKER_HAND_COUNT)
-        ? state->stats.most_played_poker_hand
-        : GAME_POKER_HAND_HIGH_CARD;
-
     for (int i = 0; i < state->all_cards.card_count; i++)
     {
         state->all_cards.cards[i].face_down = false;
@@ -140,7 +134,7 @@ void blind_on_start(struct GameState *state, bool smeared, bool pareidolia)
     for (int i = 0; i < state->jokers.joker_count; i++)
     {
         struct Joker *j = &state->jokers.jokers[i];
-        j->debuffed = (j->perishable && j->perish_tally <= 0);
+        joker_set_debuffed(state, j, j->perishable && j->perish_tally <= 0);
         j->face_down = false;
     }
 
@@ -163,36 +157,7 @@ void blind_on_start(struct GameState *state, bool smeared, bool pareidolia)
                 state->blind_state.manacle_active = true;
                 break;
             case GAME_BLIND_AMBER_ACORN:
-                if (state->jokers.joker_count > 0)
-                {
-                    for (int i = 0; i < state->jokers.joker_count; i++)
-                    {
-                        state->jokers.jokers[i].face_down = true;
-                    }
-                    // blind.lua:196: three shuffles, each of which sorts by sort_id first, so only the last one shows
-                    if (state->jokers.joker_count > 1)
-                    {
-                        int order[MAX_JOKERS];
-                        int count = state->jokers.joker_count;
-                        pseudoseed("aajk");
-                        pseudoseed("aajk");
-                        for (int i = 0; i < count; i++)
-                        {
-                            int j = i;
-                            for (; j > 0 && state->jokers.jokers[order[j - 1]].sort_id > state->jokers.jokers[i].sort_id; j--) order[j] = order[j - 1];
-                            order[j] = i;
-                        }
-                        pseudoshuffle_int(order, count, pseudoseed("aajk"));
-                        for (int i = 0; i < count; i++)
-                        {
-                            int from = order[i];
-                            while (from < i) from = order[from];    // follow the swaps already done
-                            struct Joker tmp = state->jokers.jokers[i];
-                            state->jokers.jokers[i] = state->jokers.jokers[from];
-                            state->jokers.jokers[from] = tmp;
-                        }
-                    }
-                }
+                for (int i = 0; i < state->jokers.joker_count; i++) state->jokers.jokers[i].face_down = true;
                 break;
             case GAME_BLIND_CRIMSON_HEART:
                 state->blind_state.prepped = true;
@@ -205,45 +170,93 @@ void blind_on_start(struct GameState *state, bool smeared, bool pareidolia)
     blind_refresh_all_debuffs(state, smeared, pareidolia);
 }
 
+// Amber Acorn, once the select-blind Jokers are done: blind.lua:196 shuffles three times, and each shuffle sorts by
+// sort_id first, so only the last one shows
+void blind_shuffle_jokers(struct GameState *state)
+{
+    int count = state->jokers.joker_count;
+    if (count < 2) return;
+
+    int order[MAX_JOKERS];
+    pseudoseed("aajk");
+    pseudoseed("aajk");
+    for (int i = 0; i < count; i++)
+    {
+        int j = i;
+        for (; j > 0 && state->jokers.jokers[order[j - 1]].sort_id > state->jokers.jokers[i].sort_id; j--) order[j] = order[j - 1];
+        order[j] = i;
+    }
+    pseudoshuffle_int(order, count, pseudoseed("aajk"));
+
+    // cardarea.lua:528: pinned Jokers are always leftmost, the newest first
+    for (int i = 1; i < count; i++)
+    {
+        int from = order[i];
+        const struct Joker *joker = &state->jokers.jokers[from];
+        if (!joker->pinned) continue;
+        int j = i;
+        for (; j > 0; j--)
+        {
+            const struct Joker *left = &state->jokers.jokers[order[j - 1]];
+            if (left->pinned && left->sort_id > joker->sort_id) break;
+            order[j] = order[j - 1];
+        }
+        order[j] = from;
+    }
+
+    for (int i = 0; i < count; i++)
+    {
+        int from = order[i];
+        while (from < i) from = order[from];    // follow the swaps already done
+        struct Joker tmp = state->jokers.jokers[i];
+        state->jokers.jokers[i] = state->jokers.jokers[from];
+        state->jokers.jokers[from] = tmp;
+    }
+}
+
+// Each call repeats the whole effect, as the game does for a second Chicot
 bool blind_disable(struct GameState *state, bool smeared, bool pareidolia)
 {
-    if (state->blind_state.disabled || !blind_current_is_boss(state)) return false;
+    if (!blind_current_is_boss(state)) return false;
 
+    bool again = state->blind_state.disabled;
+    int type = blind_current_type(state);
     state->blind_state.disabled = true;
 
     for (int i = 0; i < state->jokers.joker_count; i++)
     {
         struct Joker *j = &state->jokers.jokers[i];
         j->face_down = false;
-        j->debuffed = (j->perishable && j->perish_tally <= 0);
+        joker_set_debuffed(state, j, j->perishable && j->perish_tally <= 0);
     }
 
+    // blind.lua:355: only the bosses that turn cards over turn them back
+    bool turns_cards = type == GAME_BLIND_WHEEL || type == GAME_BLIND_HOUSE || type == GAME_BLIND_MARK || type == GAME_BLIND_FISH;
     for (int i = 0; i < state->all_cards.card_count; i++)
     {
-        state->all_cards.cards[i].face_down = false;
+        if (turns_cards) state->all_cards.cards[i].face_down = false;
         state->all_cards.cards[i].forced_selection = false;
     }
 
-    switch (blind_current_type(state))
+    switch (type)
     {
         case GAME_BLIND_WATER:
             state->current_discards += state->blind_state.discards_sub;
-            state->blind_state.discards_sub = 0;
             break;
         case GAME_BLIND_NEEDLE:
             state->current_hands += state->blind_state.hands_sub;
-            state->blind_state.hands_sub = 0;
             break;
         case GAME_BLIND_MANACLE:
             state->blind_state.manacle_active = false;
+            if (again) state->run_hand_size_modifier++;     // and Blind:defeat never takes it back
             break;
         case GAME_BLIND_WALL:
             // Vanilla blind.lua:378: self.chips = self.chips / 2
-            state->blind_state.chip_target_mult = 0.5;
+            state->blind_state.chip_target_mult /= 2.0;
             break;
         case GAME_BLIND_VIOLET_VESSEL:
             // Vanilla blind.lua:394: self.chips = self.chips / 3
-            state->blind_state.chip_target_mult = 1.0 / 3.0;
+            state->blind_state.chip_target_mult /= 3.0;
             break;
         default:
             break;
@@ -259,7 +272,7 @@ void blind_on_defeat(struct GameState *state)
     {
         struct Joker *j = &state->jokers.jokers[i];
         j->face_down = false;
-        j->debuffed = (j->perishable && j->perish_tally <= 0);
+        joker_set_debuffed(state, j, j->perishable && j->perish_tally <= 0);
     }
     for (int i = 0; i < state->all_cards.card_count; i++)
     {
@@ -348,12 +361,12 @@ void blind_on_drawn_to_hand(struct GameState *state)
                 {
                     candidates[cand_count++] = i;
                 }
-                j->debuffed = perished;
+                joker_set_debuffed(state, j, perished);
             }
             if (cand_count > 0)
             {
                 int pick = joker_pick_slot("crimson_heart", &state->jokers, candidates, cand_count);
-                state->jokers.jokers[pick].debuffed = true;
+                joker_set_debuffed(state, &state->jokers.jokers[pick], true);
             }
         }
     }
@@ -403,7 +416,7 @@ int blind_on_press_play(struct GameState *state, struct Card *hook_discarded_out
     {
         case GAME_BLIND_HOOK:
         {
-            int discarded = 0;
+            int discarded = 0, first = 0;
             for (int k = 0; k < 2 && state->hand.card_count > 0; k++)
             {
                 struct Card *cards[MAX_CARDS];
@@ -418,7 +431,13 @@ int blind_on_press_play(struct GameState *state, struct Card *hook_discarded_out
                     state->hand.cards[j - 1] = state->hand.cards[j];
                 }
                 state->hand.card_count--;
-                if (hook_discarded_out != NULL) hook_discarded_out[discarded] = c;
+                if (hook_discarded_out != NULL)
+                {
+                    // handed out left to right, the order they are discarded in
+                    if (k == 1 && idx < first) hook_discarded_out[1] = hook_discarded_out[0];
+                    hook_discarded_out[k == 1 && idx >= first] = c;
+                }
+                first = idx;
                 discarded++;
             }
             state->blind_state.triggered = true;
@@ -450,6 +469,8 @@ bool blind_debuff_hand(struct GameState *state,
                        bool check_only)
 {
     if (state->blind_state.disabled || !blind_current_is_boss(state)) return false;
+
+    state->blind_state.triggered = false;   // blind.lua:520: what press_play set does not reach Matador
 
     switch (blind_current_type(state))
     {

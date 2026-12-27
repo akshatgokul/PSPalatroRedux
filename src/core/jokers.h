@@ -5,6 +5,7 @@
 // calculate_joker), shared by the scoring state machine and host tests.
 
 #include "state.h"
+#include "hands.h"
 
 // ---------- Blueprint / Brainstorm compatibility & chain resolution ----------
 
@@ -62,14 +63,19 @@ int joker_draw_consumable(const struct GameState *state, enum ItemType set, cons
 // create_card('Joker', ..., append): type, edition and To Do List hand (param1).
 // `rarity` is JOKER_RARITY_*, or -1 to roll it. The caller adds it with game_add_joker().
 struct Joker joker_draw_new(const struct GameState *state, int rarity, const char *append);
-// Same, when the game would still count jokers of the `unavailable` types as owned.
-struct Joker joker_draw_new_except(const struct GameState *state, int rarity, const char *append, const bool unavailable[JOKER_TYPE_COUNT]);
 
 // To Do List: a visible poker hand other than `exclude` (GAME_POKER_HAND_NONE = any).
 int joker_draw_to_do(const struct GameState *state, int exclude);
 
 // Madness: the slot to destroy, or -1.
-int joker_madness_pick(const struct Jokers *jokers, int self);
+int joker_madness_pick(const struct Jokers *jokers, int self, const bool sliced[]);    // `sliced` (may be NULL): already destroyed
+
+// card.lua:568, 640: a Joker that joins (+1), leaves (-1), or is debuffed or cured changes the discards left at once
+void joker_on_deck_change(struct GameState *state, const struct Joker *joker, int sign);
+void joker_set_debuffed(struct GameState *state, struct Joker *joker, bool debuffed);
+
+// Hand size the Joker gives, 0 while it is debuffed
+int joker_hand_size_bonus(const struct Joker *joker);
 
 // ---------- Suit / hand / scoring predicates ----------
 
@@ -91,6 +97,12 @@ bool joker_seeing_double_active(struct Card *const scoring[], int scoring_count,
 
 // Bootstraps: +2 Mult for every $5 you have
 int joker_bootstraps_mult(int dollars);
+
+// card.lua:404 set_ability: the new ability table forgets The Pillar's and Double or Nothing's marks
+void card_set_enhancement(struct Card *card, int enhancement);
+
+// Joker Stencil: empty Joker slots plus every Stencil (card.lua:4231); it scores above 1
+int joker_stencil_mult(const struct GameState *state);
 
 // ---------- Remaining 22 enabled jokers (vanilla card.lua) ----------
 
@@ -150,6 +162,9 @@ bool joker_mr_bones_saves(double score, double blind_score);
 // Perkeo: creates a Negative copy of 1 random consumable at the end of shop.
 bool joker_perkeo_duplicate_consumable(struct Consumables *consumables);
 
+// X-mult of a Joker that stores it x100 in param1, added up in doubles as the game does (1.6 + 0.2 is not 1.8)
+double joker_x_mult(const struct Joker *joker);
+
 // Ramen: X2 Mult, loses X0.01 Mult per card discarded; returns true if eaten (<= X1).
 bool joker_ramen_on_discard(struct Joker *joker, int cards_discarded);
 
@@ -163,10 +178,9 @@ bool joker_showman_allows_duplicates(const struct Joker jokers[], int count);
 bool joker_sixth_sense_triggers(int hands_played_in_round, struct Card *const played[], int played_count);
 
 // Trading Card: if first discard of round has only 1 card, destroy it and earn $3.
-bool joker_trading_card_triggers(int discards_used_before, int discarded_count, bool is_hook_discard);
+bool joker_trading_card_triggers(int discards_used_before, int discarded_count);
 
 // Turtle Bean: +5 hand size, reduces by 1 every round; returns true if eaten (<= 0).
-int joker_turtle_bean_hand_size_bonus(const struct Joker jokers[], int count);
 bool joker_turtle_bean_end_of_round(struct Joker *joker);
 
 // ---------- Scaling jokers (round 2) ----------

@@ -251,15 +251,22 @@ static void t_riff_raff_after_madness(void)
 {
     // card.lua:2503,2529: the joker Madness destroys still counts as owned when Riff-raff creates its two
     TEST_CASE();
-    start("RIFF", STAKE_WHITE);
-    bool gone[JOKER_TYPE_COUNT];
-    memset(gone, 1, sizeof(gone));
-    gone[JOKER_TYPE_BANNER] = gone[JOKER_TYPE_EGG] = false;
-    for (int i = 0; i < 20; i++)
+    char seed[8];
+    int created = 0;
+    for (int n = 0; n < 60; n++)
     {
-        int type = joker_draw_new_except(g, JOKER_RARITY_COMMON, "rif", gone).type;
-        TEST_ASSERT(type == JOKER_TYPE_BANNER || type == JOKER_TYPE_EGG);
+        snprintf(seed, sizeof(seed), "RIFF%d", n);
+        start(seed, STAKE_WHITE);
+        joker(JOKER_TYPE_MADNESS);
+        joker(JOKER_TYPE_JOKER);
+        joker(JOKER_TYPE_RIFF_RAFF)->eternal = true;
+        g->blind = GAME_BLIND_SMALL;
+        automated_event_set(AUTOMATED_EVENT_SELECT_BLIND, 0);
+        run_events(false);
+        TEST_ASSERT_EQ_INT(g->jokers.joker_count, 4);
+        for (int i = 2; i < g->jokers.joker_count; i++, created++) TEST_ASSERT(g->jokers.jokers[i].type != JOKER_TYPE_JOKER);
     }
+    TEST_ASSERT_EQ_INT(created, 120);
 }
 
 static void t_old_profile(void)

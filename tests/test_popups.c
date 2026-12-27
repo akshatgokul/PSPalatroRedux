@@ -109,7 +109,7 @@ static void test_canio_and_glass_joker_popups(void)
     face_glass.suit = CARD_SUIT_HEARTS;
     face_glass.enhancement = CARD_ENHANCEMENT_GLASS;
 
-    game_notify_card_destroyed(&face_glass);
+    game_notify_card_destroyed(&face_glass, true);
     TEST_ASSERT(has_active_popup("X2 Mult", SCORE_NUMBER_TEXT_RED));
     TEST_ASSERT(has_active_popup("X1.75 Mult", SCORE_NUMBER_TEXT_RED));
 }

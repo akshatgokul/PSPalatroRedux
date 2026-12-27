@@ -67,7 +67,7 @@ static uint32_t state_hash(void)
     hi(s->stage); hi(s->sub_stage);
     for (int i = 0; i < GAME_POKER_HAND_COUNT; i++) { hi(s->poker_hand_base_chips[i]); hi(s->poker_hand_base_mult[i]); hi(s->poker_hand_level[i]); }
     hi(s->jokers.joker_count); hi(s->jokers.negative_count);
-    for (int i = 0; i < s->jokers.joker_count; i++) { h_joker(&s->jokers.jokers[i]); hi(s->jokers.jokers[i].sort_id); }
+    for (int i = 0; i < s->jokers.joker_count; i++) { h_joker(&s->jokers.jokers[i]); hi(s->jokers.jokers[i].sort_id); hd(joker_x_mult(&s->jokers.jokers[i])); }
     hi(s->consumables.item_count);
     for (int i = 0; i < s->consumables.item_count; i++)
     {
@@ -89,7 +89,7 @@ static uint32_t state_hash(void)
     hi(s->pending_tag_pack_count);
     for (int i = 0; i < s->pending_tag_pack_count; i++) { hi(s->pending_tag_packs[i].type); hi(s->pending_tag_packs[i].size); }
     hi(s->shop_d6_active); hi(s->selected_deck); hi(s->selected_stake); hi(s->endless); hi(s->joker_pool_flags);
-    hi(s->current_blinds[2].type);
+    hi(s->current_blinds[2].type); hi(s->blind_state.ox_most_played_hand);
     hi(s->tarots_used); hi(s->last_used_consumable_item_type); hi(s->last_used_consumable_tarot_planet_type);
     hi(s->stats.cards_played); hi(s->stats.cards_discarded); hd(s->stats.max_score); hi(s->stats.most_played_poker_hand);
     hi(s->stats.cards_purchased); hi(s->stats.times_rerolled); hi(s->stats.hands_played_total); hi(s->stats.unused_discards_total);
@@ -109,6 +109,7 @@ static uint32_t state_hash(void)
     const struct SeedRun *d = &g_seedrun;
     hi(d->ante_offset); hi(d->round_open); hi(d->next_sort_id); hi(d->deck_count);
     hi(d->idol_front); hi(d->mail_front); hi(d->castle_front); hi(d->ancient_suit);
+    hi(d->idol_rank); hi(d->mail_rank);
     for (int i = 0; i < BBL_COUNT; i++) hi(d->bosses_used[i]);
     for (int i = 0; i < s->all_cards.card_count; i++) hi(d->card_sort_id[i]);
     for (int i = 0; i < d->deck_count; i++) hi(d->deck[i]);
@@ -777,7 +778,7 @@ static void rest_of_round(int picks[8])
     play_or_discard(5, true);
     play_or_discard(3, false);
     play_or_discard(5, true);
-    for (int i = 0; i < 8; i++) picks[i] = joker_madness_pick(&g_game_state.jokers, -1);
+    for (int i = 0; i < 8; i++) picks[i] = joker_madness_pick(&g_game_state.jokers, -1, NULL);
 }
 
 // Saved in a round after several rolls, with reordered jokers, a run goes on with the rolls it would have had

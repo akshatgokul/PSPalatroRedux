@@ -453,6 +453,8 @@ static void keep_round_targets(const BalaState *st)
     g_seedrun.idol_front = st->idol_front;
     g_seedrun.mail_front = st->mail_front;
     g_seedrun.castle_front = st->castle_front;
+    if (st->idol_front >= 0) g_seedrun.idol_rank = (int8_t)front_rank(st->idol_front);      // common_events.lua:2284
+    if (st->mail_front >= 0) g_seedrun.mail_rank = (int8_t)front_rank(st->mail_front);
     g_seedrun.ancient_suit = st->ancient_suit;
 }
 
@@ -584,7 +586,19 @@ void seedrun_end_round(struct GameState *state)
     BalaState *st = seedrun_state(state);
     bala_end_round(st, boss_defeated);
     g_seedrun.ante_offset = st->ante - state->ante;
-    if (boss_defeated) state->current_ante_voucher = keep_voucher(st->voucher);
+    if (boss_defeated)
+    {
+        state->current_ante_voucher = keep_voucher(st->voucher);
+        // The Ox's next target. state_events.lua:129 never updates _order, so the last of the tied hands wins
+        int most = -1;
+        for (int i = 0; i < BHAND_COUNT; i++)
+        {
+            int hand = find8(HAND_ID, GAME_POKER_HAND_COUNT, bala_hand_pairs[i]);
+            if (state->stats.poker_hands_played[hand] < most) continue;
+            most = state->stats.poker_hands_played[hand];
+            state->blind_state.ox_most_played_hand = hand;
+        }
+    }
     keep_round_targets(st);
     for (int i = 0; i < state->jokers.joker_count; i++) seedrun_set_round_target(&state->jokers.jokers[i]);
 }
@@ -624,7 +638,7 @@ void seedrun_deal(const struct GameState *state, struct CardReferences *deck)
 }
 
 // Card:get_nominal: true when `a` is shown before `b` in a hand.
-static bool shown_before(const struct GameState *state, const struct Card *a, const struct Card *b)
+bool seedrun_shown_before(const struct GameState *state, const struct Card *a, const struct Card *b)
 {
     static const int suit_order[4] = { 3, 2, 1, 4 };    // Hearts, Clubs, Diamonds, Spades
     bool stone_a = a->enhancement == CARD_ENHANCEMENT_STONE, stone_b = b->enhancement == CARD_ENHANCEMENT_STONE;
@@ -633,7 +647,10 @@ static bool shown_before(const struct GameState *state, const struct Card *a, co
     if (stone_a && suit != 0) return suit < 0;
     if (state->sort_criteria == SORT_CRITERIA_SUIT && suit != 0) return suit > 0;
     if (rank != 0) return rank > 0;
-    return suit != 0 ? suit > 0 : a < b;
+    if (suit != 0) return suit > 0;
+    // twins: the older first. A card without a number is newer than any that has one
+    uint32_t age_a = (uint32_t)g_seedrun.card_sort_id[card_index(state, a)] - 1, age_b = (uint32_t)g_seedrun.card_sort_id[card_index(state, b)] - 1;
+    return age_a != age_b ? age_a < age_b : a < b;
 }
 
 void seedrun_return_hand(const struct GameState *state)
@@ -645,7 +662,7 @@ void seedrun_return_hand(const struct GameState *state)
     {
         const struct Card *card = state->hand.cards[i];
         int at = n++;
-        for (; at > 0 && shown_before(state, card, hand[at - 1]); at--) hand[at] = hand[at - 1];
+        for (; at > 0 && seedrun_shown_before(state, card, hand[at - 1]); at--) hand[at] = hand[at - 1];
         hand[at] = card;
     }
     while (n > 0) order[count++] = card_index(state, hand[--n]);    // the first card moves first and ends up on top
@@ -727,7 +744,39 @@ void seedrun_create_item(const struct GameState *state, BalaType type, bool lege
 
 // --- Cards ----------------------------------------------------------------
 
-void seedrun_card_created(int card_index) { g_seedrun.card_sort_id[card_index] = 0; }
+static void mark_used(const struct GameState *state, const struct CardReferences *refs, bool used[MAX_CARDS])
+{
+    for (int i = 0; i < refs->card_count; i++) used[card_index(state, refs->cards[i])] = true;
+}
+
+struct Card *seedrun_new_card(struct GameState *state, const struct Card *keep)
+{
+    int index = state->all_cards.card_count;
+    if (index < MAX_CARDS) state->all_cards.card_count++;
+    else
+    {
+        static bool used[MAX_CARDS];
+        memset(used, 0, sizeof(used));
+        mark_used(state, &state->full_deck, used);
+        mark_used(state, &state->current_deck, used);
+        mark_used(state, &state->hand, used);
+        mark_used(state, &state->played_hand, used);
+        if (keep != NULL) used[card_index(state, keep)] = true;
+        for (index = 0; index < MAX_CARDS && used[index]; index++) {}
+        if (index == MAX_CARDS) return NULL;
+
+        // the new card must not inherit the place of the old one in the deck
+        int n = 0;
+        for (int i = 0; i < g_seedrun.deck_count; i++)
+            if (g_seedrun.deck[i] != index) g_seedrun.deck[n++] = g_seedrun.deck[i];
+        g_seedrun.deck_count = (int16_t)n;
+    }
+    g_seedrun.card_sort_id[index] = 0;
+    struct Card *card = &state->all_cards.cards[index];
+    memset(card, 0, sizeof(*card));
+    return card;
+}
+
 void seedrun_card_from_shop(int card_index, int slot) { g_seedrun.card_sort_id[card_index] = g_seedrun.shop_sort_id[slot]; }
 void seedrun_card_from_pack(int card_index, int slot) { g_seedrun.card_sort_id[card_index] = g_seedrun.pack_sort_id[slot]; }
 

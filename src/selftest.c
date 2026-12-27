@@ -543,7 +543,7 @@ static void add_consumable(enum ItemType type, int sub_type)
 
 static bool consumable_usable(enum ItemType type, int sub_type)
 {
-    if (type == ITEM_TYPE_TAROT) return game_util_can_tarot_be_used(sub_type);
+    if (type == ITEM_TYPE_TAROT) return game_util_can_tarot_be_used(sub_type, true);
     if (type == ITEM_TYPE_SPECTRAL) return game_util_can_spectral_be_used(sub_type);
     return true;
 }

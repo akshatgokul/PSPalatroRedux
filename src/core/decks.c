@@ -5,6 +5,7 @@
 #include <math.h>
 #include "vouchers.h"
 #include "tags.h"
+#include "stakes.h"
 
 const struct DeckDef g_deck_defs[DECK_TYPE_COUNT] = {
     { DECK_RED,       "Red Deck",       0, 0, { "#2+1#- discard", "every round", NULL, NULL } },
@@ -50,12 +51,13 @@ static void deck_add_spectral_consumable(struct GameState *state, int spectral_t
     item->spectral.draw.scale = 1.0f;
 }
 
+static const struct ChallengeDef *s_active_challenge;
+
 int deck_starting_size(int deck_type)
 {
+    if (s_active_challenge != NULL && s_active_challenge->cards != NULL) return s_active_challenge->card_count;
     return deck_type == DECK_ABANDONED ? 40 : 52;
 }
-
-static const struct ChallengeDef *s_active_challenge;
 
 const struct ChallengeDef *challenge_active(void) { return s_active_challenge; }
 
@@ -165,8 +167,13 @@ bool deck_on_boss_defeat(struct GameState *state)
 {
     // Typecast: beating this ante's Boss makes every joker Eternal and/or closes the joker slots
     if (challenge_boss_makes_jokers_eternal(challenge_active(), state->ante))
-        for (int i = 0; i < state->jokers.joker_count; i++) state->jokers.jokers[i].eternal = true;
-    if (challenge_boss_zeroes_joker_slots(challenge_active(), state->ante)) state->joker_slots = 0;
+        for (int i = 0; i < state->jokers.joker_count; i++)
+        {
+            struct Joker *joker = &state->jokers.jokers[i];
+            joker->eternal = !joker->perishable && stake_joker_eternal_compat(joker->type);     // card.lua:506
+        }
+    // the whole limit, with what the Negatives owned now add to it
+    if (challenge_boss_zeroes_joker_slots(challenge_active(), state->ante)) state->joker_slots = -(int)state->jokers.negative_count;
     if (state->selected_deck != DECK_ANAGLYPH) return false;
     tag_add(state, TAG_DOUBLE, GAME_POKER_HAND_NONE);
     return true;

@@ -35,11 +35,13 @@ static void destroy_hand_card(struct GameState *gs, struct Card *card, struct Sp
 // New playing card in hand + full deck (vanilla create_playing_card / Cryptid copy)
 static struct Card *add_hand_card(struct GameState *gs, const struct Card *proto, struct SpectralResult *res)
 {
-    if (gs->all_cards.card_count >= MAX_CARDS || res->created_count >= SPECTRAL_MAX_CREATED) return NULL;
-
-    struct Card *card = &gs->all_cards.cards[gs->all_cards.card_count++];
+    if (res->created_count >= SPECTRAL_MAX_CREATED) return NULL;
+    // the destroyed card is still shown to the Jokers afterwards
+    struct Card *card = seedrun_new_card(gs, res->destroyed_count > 0 ? res->destroyed[0] : NULL);
+    if (card == NULL) return NULL;
     *card = *proto;
     card->selected = false;
+    card->face_down = false;    // Cryptid: copy_card makes a face-up card
     gs->full_deck.cards[gs->full_deck.card_count++] = card;
     gs->hand.cards[gs->hand.card_count++] = card;
     res->created[res->created_count++] = card;
@@ -55,10 +57,16 @@ static struct Card *first_selected(const struct GameState *gs)
     return NULL;
 }
 
-static void unselect_all(struct GameState *gs)
+void spectral_unselect_hand(struct GameState *gs)
 {
-    for (int i = 0; i < gs->hand.card_count; i++) gs->hand.cards[i]->selected = false;
+    // cardarea.lua:201: the card The Cerulean Bell forces stays
     gs->selected_cards_count = 0;
+    for (int i = 0; i < gs->hand.card_count; i++)
+    {
+        struct Card *card = gs->hand.cards[i];
+        card->selected = card->selected && card->forced_selection;
+        gs->selected_cards_count += card->selected;
+    }
 }
 
 static bool has_joker_room(const struct GameState *gs)
@@ -92,6 +100,7 @@ static void keep_only_joker(struct GameState *gs, int keep)
             if (gs->jokers.jokers[dst].edition == CARD_EDITION_NEGATIVE) neg++;
             dst++;
         }
+        else joker_on_deck_change(gs, &gs->jokers.jokers[i], -1);
     }
     gs->jokers.joker_count = (uint16_t)dst;
     gs->jokers.negative_count = (uint16_t)neg;
@@ -108,7 +117,7 @@ bool spectral_can_use(const struct GameState *gs, int type, bool hand_active)
             return has_joker_room(gs);
         case SPECTRAL_TYPE_ANKH:
             // needs a joker, a limit > 1 and room for the copy (check_use)
-            return gs->jokers.joker_count > 0 && gs->joker_slots > 1 && has_joker_room(gs);
+            return gs->jokers.joker_count > 0 && gs->joker_slots + gs->jokers.negative_count > 1 && has_joker_room(gs);
         case SPECTRAL_TYPE_ECTOPLASM:
         case SPECTRAL_TYPE_HEX:
             for (int i = 0; i < gs->jokers.joker_count; i++)
@@ -182,12 +191,12 @@ void spectral_use(struct GameState *gs, int type, struct SpectralResult *res)
             static const uint8_t seals[] = { CARD_SEAL_GOLD, CARD_SEAL_RED, CARD_SEAL_BLUE, CARD_SEAL_PURPLE };
             int seal = type == SPECTRAL_TYPE_TALISMAN ? 0 : type == SPECTRAL_TYPE_DEJA_VU ? 1 : type == SPECTRAL_TYPE_TRANCE ? 2 : 3;
             first_selected(gs)->seal = seals[seal];
-            unselect_all(gs);
+            spectral_unselect_hand(gs);
             break;
         }
         case SPECTRAL_TYPE_AURA:
             first_selected(gs)->edition = (uint8_t)spectral_poll_guaranteed_edition("aura");
-            unselect_all(gs);
+            spectral_unselect_hand(gs);
             break;
         case SPECTRAL_TYPE_WRAITH:
             res->create_joker_rarity = JOKER_RARITY_RARE;
@@ -247,6 +256,7 @@ void spectral_use(struct GameState *gs, int type, struct SpectralResult *res)
             if (gs->jokers.joker_count < MAX_JOKERS)
             {
                 gs->jokers.jokers[gs->jokers.joker_count++] = copy;
+                joker_on_deck_change(gs, &copy, 1);
             }
             break;
         }
@@ -260,7 +270,7 @@ void spectral_use(struct GameState *gs, int type, struct SpectralResult *res)
         case SPECTRAL_TYPE_CRYPTID:
         {
             struct Card *source = first_selected(gs);
-            unselect_all(gs);
+            spectral_unselect_hand(gs);
             add_hand_card(gs, source, res);
             add_hand_card(gs, source, res);
             break;

@@ -40,6 +40,7 @@ int test_challenge_wiring(void);
 int test_challenge_rules(void);
 int test_rates(void);
 int test_rules_101o(void);
+int test_s1a(void);
 int test_seedparity(void);
 int test_options(void);
 
@@ -78,6 +79,7 @@ static const struct
     { "challenge_rules", test_challenge_rules },
     { "rates", test_rates },
     { "rules_101o", test_rules_101o },
+    { "s1a", test_s1a },
     { "seedparity", test_seedparity },
     { "options", test_options },
 };

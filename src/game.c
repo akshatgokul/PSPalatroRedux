@@ -488,6 +488,7 @@ void game_init_joker(struct Joker *joker)
     int to_do_hand = joker->param1;     // drawn with the card, or none
     joker->param1 = 0;
     joker->param2 = 0;
+    joker->x_mult = 0.0;
     joker->debuffed = false;
     joker->face_down = false;
     joker->value = g_joker_types[joker->type].value;
@@ -936,7 +937,7 @@ static bool game_shop_buy_item(bool use_item)
 
         if (use_item)
         {
-            if (!game_util_can_tarot_be_used(tarot->type)) return false;
+            if (!game_util_can_tarot_be_used(tarot->type, false)) return false;
             if (!game_util_can_buy(price)) return false;
             g_game_state.wealth -= price;
             automated_event_set(AUTOMATED_EVENT_USE_TAROT, 0);
@@ -1162,7 +1163,7 @@ static bool game_use_consumable_item()
     else if (g_game_state.consumables.items[g_game_state.highlighted_item].type == ITEM_TYPE_TAROT)
     {
         struct Tarot *tarot = &(g_game_state.consumables.items[g_game_state.highlighted_item].tarot);
-        if (!game_util_can_tarot_be_used(tarot->type))
+        if (!game_util_can_tarot_be_used(tarot->type, true))
         {
             return false;
         }
@@ -1211,7 +1212,7 @@ static bool game_use_booster_pack_item()
         case ITEM_TYPE_TAROT:
         {
             struct Tarot *tarot = &(g_game_state.shop.booster_items[g_game_state.highlighted_item].info.tarot);
-            if (!game_util_can_tarot_be_used(tarot->type))
+            if (!game_util_can_tarot_be_used(tarot->type, false))
             {
                 return false;
             }
@@ -1255,12 +1256,14 @@ void game_sell_joker()
 
 void game_remove_joker(int index)
 {
+    joker_on_deck_change(&g_game_state, &g_game_state.jokers.jokers[index], -1);
     if (g_game_state.jokers.jokers[index].edition == CARD_EDITION_NEGATIVE) g_game_state.jokers.negative_count--;
     for(int j = index+1; j < g_game_state.jokers.joker_count; j++)
     {
         g_game_state.jokers.jokers[j - 1] = g_game_state.jokers.jokers[j];
     }
     g_game_state.jokers.joker_count--;
+    game_refresh_debuffs(NULL);     // card.lua:677
 }
 
 void game_set_initial_final_joker_position()
@@ -1352,6 +1355,7 @@ void game_set_scoring_cards_in_played_hand()
     }
 
     g_game_state.current_poker_hand = game_get_selected_poker_hand(cards, g_game_state.played_hand.card_count, scoring_cards, &scoring_card_count);
+    game_util_eval_played_hand();
     if (game_util_has_joker_type(JOKER_TYPE_SPLASH))
     {
         for(int i = 0; i < g_game_state.played_hand.card_count; i++)
@@ -1370,51 +1374,33 @@ void game_set_scoring_cards_in_played_hand()
     }
 }
 
-int game_cmp_sort_by_rank(const void *a, const void *b)
+static int cmp_shown_first(const void *a, const void *b)
 {
-    int rank_a = (*(struct Card **)a)->enhancement == CARD_ENHANCEMENT_STONE ? -1 : (*(struct Card **)a)->rank;
-    int rank_b = (*(struct Card **)b)->enhancement == CARD_ENHANCEMENT_STONE ? -1 : (*(struct Card **)b)->rank;
-    int suit_a = (*(struct Card **)a)->enhancement == CARD_ENHANCEMENT_STONE ? -1 : (*(struct Card **)a)->suit;
-    int suit_b = (*(struct Card **)b)->enhancement == CARD_ENHANCEMENT_STONE ? -1 : (*(struct Card **)b)->suit;
-    int age = *(struct Card **)a < *(struct Card **)b ? -1 : 1;     // equal cards: in creation order
-    return (rank_a == rank_b ? (suit_a == suit_b ? age : suit_b - suit_a) : rank_b - rank_a);
-}
-
-void game_sort_hand_by_rank()
-{
-    qsort(g_game_state.hand.cards, g_game_state.hand.card_count, sizeof(struct Card*), game_cmp_sort_by_rank);
-}
-
-int game_cmp_sort_by_suit(const void *a, const void *b)
-{
-    int suit_a = (*(struct Card **)a)->enhancement == CARD_ENHANCEMENT_STONE ? -1 : (*(struct Card **)a)->suit;
-    int suit_b = (*(struct Card **)b)->enhancement == CARD_ENHANCEMENT_STONE ? -1 : (*(struct Card **)b)->suit;
-    int rank_a = (*(struct Card **)a)->enhancement == CARD_ENHANCEMENT_STONE ? -1 : (*(struct Card **)a)->rank;
-    int rank_b = (*(struct Card **)b)->enhancement == CARD_ENHANCEMENT_STONE ? -1 : (*(struct Card **)b)->rank;
-    int age = *(struct Card **)a < *(struct Card **)b ? -1 : 1;     // equal cards: in creation order
-    return suit_a == suit_b ? (rank_a == rank_b ? age : rank_b - rank_a) : suit_b - suit_a;
-}
-
-void game_sort_hand_by_suit()
-{
-    qsort(g_game_state.hand.cards, g_game_state.hand.card_count, sizeof(struct Card*), game_cmp_sort_by_suit);
+    return seedrun_shown_before(&g_game_state, *(struct Card *const *)a, *(struct Card *const *)b) ? -1 : 1;
 }
 
 void game_sort_hand()
 {
-    switch (g_game_state.sort_criteria)
-    {
-        case SORT_CRITERIA_RANK:
-            game_sort_hand_by_rank();
-            break;
-        case SORT_CRITERIA_SUIT:
-            game_sort_hand_by_suit();
-            break;
-    }
+    qsort(g_game_state.hand.cards, g_game_state.hand.card_count, sizeof(struct Card *), cmp_shown_first);
+}
+
+// state_events.lua:290: base hands and discards, then the Boss Blind, then the select-blind Jokers change them.
+// The checkpoint keeps the result, so Continue does not run it again.
+void game_begin_blind()
+{
+    g_game_state.hand.card_count = 0;
+    g_game_state.played_hand.card_count = 0;
+    g_game_state.current_hands = game_util_get_hands();
+    g_game_state.current_discards = game_util_get_discards();
+    blind_on_start(&g_game_state, game_util_has_joker_type(JOKER_TYPE_SMEARED_JOKER), game_util_has_joker_type(JOKER_TYPE_PAREIDOLIA));
+    if (blind_current_is_boss(&g_game_state)) audio_play_sfx(SFX_GONG, 1.0f);
+    g_game_state.blind_begun = true;
 }
 
 void game_start_ingame()
 {
+    if (!g_game_state.blind_begun) game_begin_blind();
+    g_game_state.blind_begun = false;
     g_game_state.stage = GAME_STAGE_INGAME;
     g_game_state.sub_stage = GAME_SUBSTAGE_INGAME_PICK_HAND;
     g_game_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND;
@@ -1458,35 +1444,31 @@ void game_start_ingame()
     g_game_state.reorder_zone = 0;
     g_game_state.reorder_origin = -1;
 
-    g_game_state.current_hands = game_util_get_hands();
-    g_game_state.current_discards = game_util_get_discards();
-
+    // the Jokers sliced or created since may be Smeared Joker or Pareidolia
     bool smeared = game_util_has_joker_type(JOKER_TYPE_SMEARED_JOKER);
     bool pareidolia = game_util_has_joker_type(JOKER_TYPE_PAREIDOLIA);
-    blind_on_start(&g_game_state, smeared, pareidolia);
-    if (blind_current_is_boss(&g_game_state)) audio_play_sfx(SFX_GONG, 1.0f);
+    blind_refresh_all_debuffs(&g_game_state, smeared, pareidolia);
+    if (blind_current_is_boss(&g_game_state) && blind_current_type(&g_game_state) == GAME_BLIND_AMBER_ACORN) blind_shuffle_jokers(&g_game_state);
 
     game_set_joker_position();
 
-    // Chicot disables the Boss Blind immediately when the round starts
-    if (game_util_get_real_joker_type_count(JOKER_TYPE_CHICOT) > 0 &&
-        joker_chicot_should_disable_boss(blind_current_is_boss(&g_game_state), g_game_state.blind_state.disabled))
+    // Every Chicot disables the Boss Blind when the round starts: one that is disabled already too (card.lua:2494)
+    int chicots = 0;
+    for (int i = 0; i < g_game_state.jokers.joker_count && blind_current_is_boss(&g_game_state); i++)
     {
+        if (game_util_get_real_joker_type(i) != JOKER_TYPE_CHICOT) continue;
         blind_disable(&g_game_state, smeared, pareidolia);
-        for (int i = 0; i < g_game_state.jokers.joker_count; i++)
-        {
-            if (game_util_get_real_joker_type(i) == JOKER_TYPE_CHICOT &&
-                !g_game_state.jokers.jokers[i].debuffed)
-            {
-                event_add_pop_joker(i, 30);
-                event_add_show_text_joker(i, SCORE_NUMBER_TEXT_FILTER, "Boss Disabled!", 30);
-            }
-        }
+        event_add_pop_joker(i, 30);
+        event_add_show_text_joker(i, SCORE_NUMBER_TEXT_FILTER, "Boss Disabled!", 30);
+        chicots++;
     }
 
     game_set_hand_y(DRAW_HAND_Y);
 
-    int initial_draw = MIN(game_util_get_hand_size(), (int)g_game_state.current_deck.card_count);
+    int initial_draw = game_util_get_hand_size();
+    // blind.lua:387: each disabled Manacle also draws a card, and only the first one is part of the full hand
+    if (chicots > 1 && blind_current_type(&g_game_state) == GAME_BLIND_MANACLE) initial_draw += chicots - 1;
+    initial_draw = MIN(initial_draw, (int)g_game_state.current_deck.card_count);
     automated_event_push(AUTOMATED_EVENT_DRAW, 1, initial_draw);
 }
 
@@ -1725,6 +1707,7 @@ void game_init_logic()
     g_game_state.first_hand_drawn = false;
     memset(&g_game_state.blind_state, 0, sizeof(g_game_state.blind_state));
     g_game_state.blind_state.chip_target_mult = 1.0;
+    g_game_state.blind_state.ox_most_played_hand = GAME_POKER_HAND_HIGH_CARD;     // game.lua:1953
     for (int i = 0; i < GAME_POKER_HAND_COUNT; i++)
     {
         g_game_state.poker_hands_played_this_round[i] = 0;
@@ -2317,14 +2300,15 @@ void game_remove_card_from_full_deck(struct Card *card)
     if (found)
     {
         g_game_state.full_deck.card_count--;
-        game_notify_card_destroyed(card);
+        game_notify_card_destroyed(card, card->enhancement == CARD_ENHANCEMENT_GLASS);
     }
 }
 
-void game_notify_card_destroyed(struct Card *card)
+// shattered: a Glass Card, but not for the Spectrals: they tell the Jokers (card.lua:1370) before it shatters
+void game_notify_card_destroyed(struct Card *card, bool shattered)
 {
     int faces = game_util_is_card_face(card) ? 1 : 0;
-    int glass = card->enhancement == CARD_ENHANCEMENT_GLASS ? 1 : 0;
+    int glass = shattered ? 1 : 0;
     for (int i = 0; i < g_game_state.jokers.joker_count; i++)
     {
         struct Joker *j = &g_game_state.jokers.jokers[i];
@@ -2364,18 +2348,14 @@ void game_init_draw_object(struct DrawObject *draw)
 
 struct Card *game_set_new_card()
 {
-    if (g_game_state.all_cards.card_count >= MAX_CARDS) return NULL;
-
-    int index = g_game_state.all_cards.card_count++;
-    struct Card *card = &g_game_state.all_cards.cards[index];
-    memset(card, 0, sizeof(*card));
-    seedrun_card_created(index);
+    struct Card *card = seedrun_new_card(&g_game_state, NULL);
+    if (card == NULL) return NULL;
     // The only card made in an open Standard Pack is the picked one, and its event does not copy the seal
     if (g_game_state.stage == GAME_STAGE_SHOP && g_game_state.sub_stage == GAME_SUBSTAGE_SHOP_BOOSTER_NO_HAND &&
         g_game_state.shop.opened_booster.type == BOOSTER_PACK_TYPE_STANDARD)
     {
         *card = g_game_state.shop.booster_items[g_game_state.highlighted_item].info.card;
-        seedrun_card_from_pack(index, g_game_state.highlighted_item);
+        seedrun_card_from_pack((int)(card - g_game_state.all_cards.cards), g_game_state.highlighted_item);
     }
     return card;
 }
@@ -2409,8 +2389,20 @@ void game_init_planet(struct Planet *planet, int type, int edition)
     game_init_draw_object(&(planet->draw));
 }
 
+// blind.lua:711 debuff_card, for one card or (NULL) for all of them
+void game_refresh_debuffs(struct Card *card)
+{
+    if (g_game_state.stage != GAME_STAGE_INGAME) return;
+
+    bool smeared = game_util_has_joker_type(JOKER_TYPE_SMEARED_JOKER);
+    bool pareidolia = game_util_has_joker_type(JOKER_TYPE_PAREIDOLIA);
+    if (card != NULL) blind_debuff_card(&g_game_state, card, smeared, pareidolia);
+    else blind_refresh_all_debuffs(&g_game_state, smeared, pareidolia);
+}
+
 static void game_on_joker_added(int type)
 {
+    joker_on_deck_change(&g_game_state, &g_game_state.jokers.jokers[g_game_state.jokers.joker_count - 1], 1);
     if (g_game_state.stage != GAME_STAGE_INGAME) return;
 
     bool smeared = game_util_has_joker_type(JOKER_TYPE_SMEARED_JOKER);
@@ -2435,10 +2427,7 @@ static void game_on_joker_added(int type)
             event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_HAND, 0, 0, 0, 10);
         }
     }
-    else if (type == JOKER_TYPE_SMEARED_JOKER || type == JOKER_TYPE_PAREIDOLIA)
-    {
-        blind_refresh_all_debuffs(&g_game_state, smeared, pareidolia);
-    }
+    else game_refresh_debuffs(NULL);    // card.lua:617
 }
 
 // Joker created by a consumable (Judgement/Wraith/The Soul): create_card polls an edition

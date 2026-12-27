@@ -21,7 +21,7 @@ static bool match_filled(const struct HandMatch *match)
 bool hands_card_is_suit(const struct Card *card, int suit, bool smeared)
 {
     if (card->enhancement == CARD_ENHANCEMENT_STONE) return false;
-    if (card->enhancement == CARD_ENHANCEMENT_WILD) return true;
+    if (card->enhancement == CARD_ENHANCEMENT_WILD && !card->debuffed) return true;     // card.lua:4064 flush_calc
 
     if (smeared)
     {

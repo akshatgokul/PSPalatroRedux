@@ -369,7 +369,7 @@ void game_draw_card_hint(struct Card *card)
         lines[line_count++] = line_buf[0];
         if (card->extra_chips > 0)
         {
-            sprintf(line_buf[1], "#3+%d#- extra chips", card->extra_chips);
+            sprintf(line_buf[1], "#3+%u#- extra chips", (unsigned)card->extra_chips);
             lines[line_count++] = line_buf[1];
         }
         if (card->enhancement != CARD_ENHANCEMENT_NONE && card->enhancement != CARD_ENHANCEMENT_STONE) lines[line_count++] = g_enhancement_hint[card->enhancement];

@@ -25,6 +25,7 @@ void blind_refresh_all_debuffs(struct GameState *state,
 
 // Lifecycle hooks (blind.lua: set_blind, disable, defeat, new ante).
 void blind_on_start(struct GameState *state, bool smeared, bool pareidolia);
+void blind_shuffle_jokers(struct GameState *state);
 bool blind_disable(struct GameState *state, bool smeared, bool pareidolia);
 void blind_on_defeat(struct GameState *state);
 void blind_on_new_ante(struct GameState *state);

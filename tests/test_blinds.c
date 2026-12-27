@@ -236,7 +236,8 @@ int test_blinds(void)
 
         // The Ox
         init_state_for_boss(GAME_BLIND_OX, 2.0f, false);
-        g_bs.stats.most_played_poker_hand = GAME_POKER_HAND_FLUSH;
+        g_bs.blind_state.ox_most_played_hand = GAME_POKER_HAND_FLUSH;     // kept from the last boss, blind.lua:565
+        g_bs.stats.most_played_poker_hand = GAME_POKER_HAND_PAIR;
         g_bs.wealth = 37;
         blind_on_start(&g_bs, false, false);
         TEST_ASSERT(!blind_debuff_hand(&g_bs, GAME_POKER_HAND_PAIR, 2, g_test_planets, false));

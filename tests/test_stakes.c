@@ -247,9 +247,9 @@ int test_stakes(void)
         st_gs.jokers.jokers[1].eternal = true;
         st_gs.jokers.jokers[2].type = JOKER_TYPE_JOKER;
         st_gs.jokers.jokers[2].eternal = false;
-        TEST_ASSERT_EQ_INT(joker_madness_pick(&st_gs.jokers, 0), 2);
+        TEST_ASSERT_EQ_INT(joker_madness_pick(&st_gs.jokers, 0, NULL), 2);
         st_gs.jokers.joker_count = 2;
-        TEST_ASSERT_EQ_INT(joker_madness_pick(&st_gs.jokers, 0), -1);
+        TEST_ASSERT_EQ_INT(joker_madness_pick(&st_gs.jokers, 0, NULL), -1);
     }
 
     // 5. Perishable: 5-round countdown, debuffed at 0, stays debuffed across blind start/defeat

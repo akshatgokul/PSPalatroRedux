@@ -375,7 +375,7 @@ int test_jokers(void)
         if (c.items[2].type == ITEM_TYPE_TAROT)
         {
             TEST_ASSERT_EQ_INT(c.items[2].tarot.edition, CARD_EDITION_NEGATIVE);
-            TEST_ASSERT_EQ_INT(c.items[2].tarot.sell_bonus, 0);
+            TEST_ASSERT_EQ_INT(c.items[2].tarot.sell_bonus, 3);     // copy_card keeps ability.extra_value, common_events.lua:2163
         }
         else
         {
@@ -391,8 +391,8 @@ int test_jokers(void)
         TEST_ASSERT_EQ_INT(ramen.param1, 195);
         TEST_ASSERT(!joker_ramen_on_discard(&ramen, 94));
         TEST_ASSERT_EQ_INT(ramen.param1, 101);
-        TEST_ASSERT(joker_ramen_on_discard(&ramen, 1)); // hits 100 -> eaten!
-        TEST_ASSERT_EQ_INT(ramen.param1, 100);
+        TEST_ASSERT(joker_ramen_on_discard(&ramen, 1)); // would reach X1 -> eaten!
+        TEST_ASSERT_EQ_INT(ramen.param1, 101);          // card.lua:2758 tests before it subtracts
     }
 
     // ---------- 18. Reserved Parking ----------
@@ -438,17 +438,16 @@ int test_jokers(void)
     }
 
     // ---------- 21. Trading Card ----------
-    TEST_ASSERT(joker_trading_card_triggers(0, 1, false));
-    TEST_ASSERT(!joker_trading_card_triggers(1, 1, false)); // second discard
-    TEST_ASSERT(!joker_trading_card_triggers(0, 2, false)); // > 1 card
-    TEST_ASSERT(!joker_trading_card_triggers(0, 1, true));  // Hook discard
+    TEST_ASSERT(joker_trading_card_triggers(0, 1));     // The Hook's discard too, card.lua:2802
+    TEST_ASSERT(!joker_trading_card_triggers(1, 1));    // second discard
+    TEST_ASSERT(!joker_trading_card_triggers(0, 2));    // > 1 card
 
     // ---------- 22. Turtle Bean ----------
     {
         struct Joker tb = make_joker(JOKER_TYPE_TURTLE_BEAN, 5);
-        TEST_ASSERT_EQ_INT(joker_turtle_bean_hand_size_bonus(&tb, 1), 5);
+        TEST_ASSERT_EQ_INT(joker_hand_size_bonus(&tb), 5);
         tb.debuffed = true;
-        TEST_ASSERT_EQ_INT(joker_turtle_bean_hand_size_bonus(&tb, 1), 0);
+        TEST_ASSERT_EQ_INT(joker_hand_size_bonus(&tb), 0);
         tb.debuffed = false;
 
         for (int r = 4; r >= 1; r--)

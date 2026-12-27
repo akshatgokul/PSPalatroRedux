@@ -25,6 +25,7 @@ struct SpectralResult
 
 // `hand_active`: a hand is on screen (round in progress or a pack opened
 // with a hand), the vanilla SELECTING_HAND / *_PACK state gate.
+void spectral_unselect_hand(struct GameState *gs);      // after a Tarot or Spectral used the selected cards
 bool spectral_can_use(const struct GameState *gs, int type, bool hand_active);
 
 // Apply the effect. Requires spectral_can_use() to be true.

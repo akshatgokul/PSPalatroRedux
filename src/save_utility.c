@@ -28,7 +28,7 @@
 #define SAVE_UTILITY_GAME_NAME          "PSPALATRO"
 #define SAVE_UTILITY_FILE_NAME          "SAVE.BIN"
 #define SAVE_UTILITY_KEY                "PSPALATRO_KEY01"
-#define SAVE_UTILITY_MAX_BUF_SIZE       (64u * 1024u)
+#define SAVE_UTILITY_MAX_BUF_SIZE       (80u * 1024u)
 #define SAVE_UTILITY_ERR_LOAD_NO_DATA   ((int)0x80110307)
 #define SAVE_UTILITY_MAX_IDLE_FRAMES    60
 // Dialog result before the utility writes one: a loop that idles out or never finishes is a failure.

@@ -130,7 +130,7 @@ struct Card
     uint8_t rank;
     uint8_t suit;
 
-    uint16_t extra_chips;
+    uint32_t extra_chips;           // Hiker, without a limit
 
     uint8_t enhancement, edition, seal;
 
@@ -140,6 +140,7 @@ struct Card
     bool played_this_ante;
     bool forced_selection;
     bool perma_debuff;              // Double or Nothing: scored cards stay debuffed for the run (saved in the played_this_ante byte)
+    bool vampired;                  // stripped by a Vampire in the hand being scored: a second one leaves it alone
 };
 
 #define MAX_CARDS  1024
@@ -350,6 +351,7 @@ struct Joker
 
     int param1;
     int param2;                 // second counter (Yorick discards left, Castle suit); see core/jokers.h
+    double x_mult;              // the exact sum behind a grown X-mult param1 (Vampire, Ramen...): read it with joker_x_mult
 
     int value;
     int sell_bonus;
@@ -719,7 +721,7 @@ struct BlindState
     bool prepped;
     uint32_t eye_hands_played_mask;
     int mouth_only_hand;
-    int ox_most_played_hand;
+    int ox_most_played_hand;    // the most played hand when the last boss was beaten; High Card before
     int discards_sub;
     int hands_sub;
     bool manacle_active;
@@ -809,6 +811,7 @@ struct GameState
     int double_tags;
     bool first_hand_drawn;
     struct BlindState blind_state;
+    bool blind_begun;               // the blind has its hands, discards and boss effect, but no cards are dealt yet
 
     // vouchers
     bool vouchers_owned[VOUCHER_TYPE_COUNT];

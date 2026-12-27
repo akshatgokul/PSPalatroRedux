@@ -6,6 +6,7 @@
 #include "vouchers.h"
 #include "challenges.h"
 #include "decks.h"
+#include <math.h>
 
 // core/jokers.c
 
@@ -292,12 +293,6 @@ int joker_draw_consumable(const struct GameState *state, enum ItemType set, cons
 
 struct Joker joker_draw_new(const struct GameState *state, int rarity, const char *append)
 {
-    static const bool none[JOKER_TYPE_COUNT];
-    return joker_draw_new_except(state, rarity, append, none);
-}
-
-struct Joker joker_draw_new_except(const struct GameState *state, int rarity, const char *append, const bool unavailable[JOKER_TYPE_COUNT])
-{
     char key[DRAW_KEY_LEN];
     int ante = joker_run_ante(state);
 
@@ -318,7 +313,7 @@ struct Joker joker_draw_new_except(const struct GameState *state, int rarity, co
         if (g_joker_types[type].rarity != rarity) continue;
         types[count] = type;
         available[count++] = (showman || !is_type_in_use(state, ITEM_TYPE_JOKER, type)) &&
-            !unavailable[type] && joker_in_shop_pool(state, type, extinct) && !challenge_is_banned(challenge_active(), CH_BAN_JOKER, type);
+            joker_in_shop_pool(state, type, extinct) && !challenge_is_banned(challenge_active(), CH_BAN_JOKER, type);
     }
     if (rarity == JOKER_RARITY_LEGENDARY) snprintf(key, sizeof(key), "Joker4");     // 1.0.1o common_events.lua:1971,2052: no append, no ante
     else snprintf(key, sizeof(key), "Joker%d%s%d", rarity + 1, append, ante);
@@ -361,13 +356,42 @@ int joker_draw_to_do(const struct GameState *state, int exclude)
     return hands[pseudorandom_index("to_do", count)];
 }
 
-int joker_madness_pick(const struct Jokers *jokers, int self)
+int joker_hand_size_bonus(const struct Joker *joker)
+{
+    if (joker->debuffed) return 0;
+    switch (joker->type)
+    {
+        case JOKER_TYPE_JUGGLER:     return 1;
+        case JOKER_TYPE_TROUBADOUR:  return 2;
+        case JOKER_TYPE_MERRY_ANDY:  return -1;
+        case JOKER_TYPE_STUNTMAN:    return -2;
+        case JOKER_TYPE_TURTLE_BEAN: return joker->param1;
+        default:                     return 0;
+    }
+}
+
+void joker_on_deck_change(struct GameState *state, const struct Joker *joker, int sign)
+{
+    if (joker->debuffed) return;
+    int discards = joker->type == JOKER_TYPE_DRUNKARD ? 1 : joker->type == JOKER_TYPE_MERRY_ANDY ? 3 : 0;
+    state->current_discards = MAX(0, state->current_discards + sign * discards);
+}
+
+void joker_set_debuffed(struct GameState *state, struct Joker *joker, bool debuffed)
+{
+    if (joker->debuffed == debuffed) return;
+    joker->debuffed = false;
+    joker_on_deck_change(state, joker, debuffed ? -1 : 1);
+    joker->debuffed = debuffed;
+}
+
+int joker_madness_pick(const struct Jokers *jokers, int self, const bool sliced[])
 {
     int slots[MAX_JOKERS];
     int count = 0;
     for (int i = 0; i < jokers->joker_count; i++)
     {
-        if (i != self && stake_joker_can_destroy(&jokers->jokers[i])) slots[count++] = i;
+        if (i != self && stake_joker_can_destroy(&jokers->jokers[i]) && !(sliced != NULL && sliced[i])) slots[count++] = i;
     }
     return count > 0 ? joker_pick_slot("madness", jokers, slots, count) : -1;
 }
@@ -394,8 +418,8 @@ bool joker_blackboard_active(struct Card *const held[], int held_count, bool sme
 {
     for (int i = 0; i < held_count; i++)
     {
-        if (!joker_card_is_suit(held[i], CARD_SUIT_CLUBS, smeared) &&
-            !joker_card_is_suit(held[i], CARD_SUIT_SPADES, smeared)) return false;
+        if (!hands_card_is_suit(held[i], CARD_SUIT_CLUBS, smeared) &&
+            !hands_card_is_suit(held[i], CARD_SUIT_SPADES, smeared)) return false;
     }
     return true;
 }
@@ -448,6 +472,20 @@ bool joker_seeing_double_active(struct Card *const scoring[], int scoring_count,
 
     return suits[CARD_SUIT_CLUBS] > 0 &&
            (suits[CARD_SUIT_HEARTS] > 0 || suits[CARD_SUIT_DIAMONDS] > 0 || suits[CARD_SUIT_SPADES] > 0);
+}
+
+void card_set_enhancement(struct Card *card, int enhancement)
+{
+    card->enhancement = (uint8_t)enhancement;
+    card->played_this_ante = false;
+    if (card->perma_debuff) card->perma_debuff = card->debuffed = false;
+}
+
+int joker_stencil_mult(const struct GameState *state)
+{
+    int mult = state->joker_slots + state->jokers.negative_count - state->jokers.joker_count;
+    for (int i = 0; i < state->jokers.joker_count; i++) mult += state->jokers.jokers[i].type == JOKER_TYPE_JOKER_STENCIL;
+    return mult;
 }
 
 int joker_bootstraps_mult(int dollars)
@@ -530,12 +568,8 @@ int joker_certificate_pick_seal(void)
 
 bool joker_certificate_create_card(struct GameState *state)
 {
-    if (state->all_cards.card_count >= MAX_CARDS) return false;
-    if (state->full_deck.card_count >= MAX_CARDS) return false;
-    if (state->hand.card_count >= MAX_CARDS) return false;
-
-    struct Card *card = &state->all_cards.cards[state->all_cards.card_count++];
-    memset(card, 0, sizeof(*card));
+    struct Card *card = seedrun_new_card(state, NULL);
+    if (card == NULL) return false;
     joker_draw_front("cert_fr", card);
     card->enhancement = CARD_ENHANCEMENT_NONE;
     card->edition = CARD_EDITION_BASE;
@@ -621,15 +655,12 @@ bool joker_perkeo_duplicate_consumable(struct Consumables *consumables)
     {
         case ITEM_TYPE_PLANET:
             copy.planet.edition = CARD_EDITION_NEGATIVE;
-            copy.planet.sell_bonus = 0;
             break;
         case ITEM_TYPE_TAROT:
             copy.tarot.edition = CARD_EDITION_NEGATIVE;
-            copy.tarot.sell_bonus = 0;
             break;
         case ITEM_TYPE_SPECTRAL:
             copy.spectral.edition = CARD_EDITION_NEGATIVE;
-            copy.spectral.sell_bonus = 0;
             break;
         default:
             return false;
@@ -639,15 +670,25 @@ bool joker_perkeo_duplicate_consumable(struct Consumables *consumables)
     return true;
 }
 
+double joker_x_mult(const struct Joker *joker)
+{
+    // a Joker that never grew has no x_mult
+    return fabs(joker->x_mult * 100.0 - joker->param1) < 0.5 ? joker->x_mult : joker->param1 / 100.0;
+}
+
+static void grow_x_mult(struct Joker *joker, double by)
+{
+    joker->x_mult = joker_x_mult(joker) + by;
+    joker->param1 = (int)floor(joker->x_mult * 100.0 + 0.5);
+}
+
 bool joker_ramen_on_discard(struct Joker *joker, int cards_discarded)
 {
-    if (cards_discarded <= 0) return false;
-    // param1 stores X-mult x100 (starts at 200 = X2.00; -1 per discarded card)
-    joker->param1 -= cards_discarded;
-    if (joker->param1 <= 100)
+    // param1 stores X-mult x100 (starts at 200 = X2.00; -1 per discarded card). card.lua:2758
+    while (cards_discarded-- > 0)
     {
-        joker->param1 = 100;
-        return true; // eaten
+        if (joker_x_mult(joker) - 0.01 <= 1.0) return true;     // eaten
+        grow_x_mult(joker, -0.01);
     }
     return false;
 }
@@ -674,22 +715,9 @@ bool joker_sixth_sense_triggers(int hands_played_in_round, struct Card *const pl
     return card->enhancement != CARD_ENHANCEMENT_STONE && card->rank == CARD_RANK_6;   // a debuffed 6 counts (card.lua:2604 get_id)
 }
 
-bool joker_trading_card_triggers(int discards_used_before, int discarded_count, bool is_hook_discard)
+bool joker_trading_card_triggers(int discards_used_before, int discarded_count)
 {
-    return !is_hook_discard && discards_used_before <= 0 && discarded_count == 1;
-}
-
-int joker_turtle_bean_hand_size_bonus(const struct Joker jokers[], int count)
-{
-    int bonus = 0;
-    for (int i = 0; i < count; i++)
-    {
-        if (!jokers[i].debuffed && jokers[i].type == JOKER_TYPE_TURTLE_BEAN && jokers[i].param1 > 0)
-        {
-            bonus += jokers[i].param1;
-        }
-    }
-    return bonus;
+    return discards_used_before <= 0 && discarded_count == 1;
 }
 
 bool joker_turtle_bean_end_of_round(struct Joker *joker)
@@ -719,13 +747,14 @@ bool joker_on_hand_before(struct Joker *joker, struct Card *const played[], int 
             int stripped = 0;
             for (int i = 0; i < played_count; i++)
             {
-                if (played[i]->enhancement != CARD_ENHANCEMENT_NONE && !played[i]->debuffed)
+                if (played[i]->enhancement != CARD_ENHANCEMENT_NONE && !played[i]->debuffed && !played[i]->vampired)
                 {
-                    played[i]->enhancement = CARD_ENHANCEMENT_NONE;
+                    card_set_enhancement(played[i], CARD_ENHANCEMENT_NONE);
+                    played[i]->vampired = true;
                     stripped++;
                 }
             }
-            joker->param1 += 10 * stripped;
+            grow_x_mult(joker, 0.1 * stripped);
             return stripped > 0;
         }
         case JOKER_TYPE_OBELISK:
@@ -734,13 +763,14 @@ bool joker_on_hand_before(struct Joker *joker, struct Card *const played[], int 
             {
                 if (h != hand && hands_played[h] >= hands_played[hand])
                 {
-                    joker->param1 += 20;
+                    grow_x_mult(joker, 0.2);
                     return true;
                 }
             }
             // this hand is the strictly most played one
-            bool was_charged = joker->param1 > 100;
+            bool was_charged = joker_x_mult(joker) > 1.0;
             joker->param1 = 100;
+            joker->x_mult = 1.0;
             return was_charged;
         }
         case JOKER_TYPE_RUNNER:
@@ -803,7 +833,7 @@ bool joker_on_card_discarded(struct Joker *joker, const struct Card *card, bool 
 bool joker_on_planet_used(struct Joker *joker)
 {
     if (joker->debuffed || joker->type != JOKER_TYPE_CONSTELLATION) return false;
-    joker->param1 += 10;
+    grow_x_mult(joker, 0.1);
     return true;
 }
 

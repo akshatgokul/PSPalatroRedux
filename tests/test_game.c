@@ -420,13 +420,14 @@ static void test_glass_joker_and_canio_destroy_paths(void)
     TEST_ASSERT_EQ_INT(g_game_state.jokers.jokers[1].param1, 200);
     TEST_ASSERT_EQ_INT(g_game_state.full_deck.card_count, 1);
 
-    // 3. Immolate destroying 5 random cards in a hand of 5 Glass Kings -> +5*50 = 350, +5*100 = 600
+    // 3. Immolate destroying 5 random cards in a hand of 5 Glass Kings -> +5*100 = 600. The
+    // Spectrals tell the Jokers before the cards shatter, so Glass Joker does not grow (card.lua:1370, 2690)
     TEST_CASE();
     fresh_run(DECK_RED);
     add_glass_and_canio();
     add_cards("KS/glass KH/glass KD/glass KC/glass QS/glass", false);
     run_consumable_event(ITEM_TYPE_SPECTRAL, SPECTRAL_TYPE_IMMOLATE);
-    TEST_ASSERT_EQ_INT(g_game_state.jokers.jokers[0].param1, 100 + 5 * 75);
+    TEST_ASSERT_EQ_INT(g_game_state.jokers.jokers[0].param1, 100);
     TEST_ASSERT_EQ_INT(g_game_state.jokers.jokers[1].param1, 100 + 5 * 100);
     TEST_ASSERT_EQ_INT(g_game_state.full_deck.card_count, 0);
 
@@ -436,7 +437,7 @@ static void test_glass_joker_and_canio_destroy_paths(void)
     add_glass_and_canio();
     add_cards("KS/glass KH/glass KD/glass", false);
     run_consumable_event(ITEM_TYPE_SPECTRAL, SPECTRAL_TYPE_FAMILIAR);
-    TEST_ASSERT_EQ_INT(g_game_state.jokers.jokers[0].param1, 175);
+    TEST_ASSERT_EQ_INT(g_game_state.jokers.jokers[0].param1, 100);
     TEST_ASSERT_EQ_INT(g_game_state.jokers.jokers[1].param1, 200);
     TEST_ASSERT_EQ_INT(g_game_state.full_deck.card_count, 5);
 
@@ -446,7 +447,7 @@ static void test_glass_joker_and_canio_destroy_paths(void)
     add_glass_and_canio();
     add_cards("KS/glass KH/glass KD/glass", false);
     run_consumable_event(ITEM_TYPE_SPECTRAL, SPECTRAL_TYPE_GRIM);
-    TEST_ASSERT_EQ_INT(g_game_state.jokers.jokers[0].param1, 175);
+    TEST_ASSERT_EQ_INT(g_game_state.jokers.jokers[0].param1, 100);
     TEST_ASSERT_EQ_INT(g_game_state.jokers.jokers[1].param1, 200);
     TEST_ASSERT_EQ_INT(g_game_state.full_deck.card_count, 4);
 
@@ -456,7 +457,7 @@ static void test_glass_joker_and_canio_destroy_paths(void)
     add_glass_and_canio();
     add_cards("KS/glass KH/glass KD/glass", false);
     run_consumable_event(ITEM_TYPE_SPECTRAL, SPECTRAL_TYPE_INCANTATION);
-    TEST_ASSERT_EQ_INT(g_game_state.jokers.jokers[0].param1, 175);
+    TEST_ASSERT_EQ_INT(g_game_state.jokers.jokers[0].param1, 100);
     TEST_ASSERT_EQ_INT(g_game_state.jokers.jokers[1].param1, 200);
     TEST_ASSERT_EQ_INT(g_game_state.full_deck.card_count, 6);
 
@@ -509,8 +510,9 @@ int test_game(void)
         int money = 0;
         double score = play(s, &money);
         TEST_CASE();
-        double lo = s->chips * s->mult, hi = s->chips * (s->mult_hi > 0 ? s->mult_hi : s->mult);
-        if (score < lo - 1e-6 || score > hi + 1e-6 || money != s->money)
+        // state_events.lua:1049 rounds every hand down (1e-6: the products here are not the game's own doubles)
+        double lo = floor(s->chips * s->mult + 1e-6), hi = floor(s->chips * (s->mult_hi > 0 ? s->mult_hi : s->mult) + 1e-6);
+        if (score < lo || score > hi || money != s->money)
         {
             printf("FAIL scenario \"%s\": score %.0f (want %.0f = %.0f x %.0f), money %+d (want %+d)\n",
                    s->name, score, s->chips * s->mult, s->chips, s->mult, money, s->money);

@@ -83,8 +83,8 @@ static void t_luxury_tax(void)
     TEST_ASSERT_EQ_INT(game_util_get_hand_size(), base - 1);
     g_game_state.wealth = 23;
     TEST_ASSERT_EQ_INT(game_util_get_hand_size(), base - 4);
-    g_game_state.wealth = -20;
-    TEST_ASSERT_EQ_INT(game_util_get_hand_size(), base);
+    g_game_state.wealth = -20;                                          // cardarea.lua:299 floors, so debt adds cards
+    TEST_ASSERT_EQ_INT(game_util_get_hand_size(), base + 4);
     start("c_omelette_1");
     g_game_state.wealth = 100;
     TEST_ASSERT_EQ_INT(game_util_get_hand_size(), g_game_state.base_hand_size);

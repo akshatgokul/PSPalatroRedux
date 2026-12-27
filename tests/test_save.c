@@ -55,6 +55,7 @@ static void test_core_field_bounds(void)
     EXPECT_REFUSED(a->current_ante_voucher, VOUCHER_TYPE_COUNT);
     EXPECT_REFUSED(a->current_ante_voucher, -2);
     EXPECT_REFUSED(a->stats.most_played_poker_hand, GAME_POKER_HAND_COUNT);
+    EXPECT_REFUSED(a->blind_state.ox_most_played_hand, GAME_POKER_HAND_COUNT);
     EXPECT_REFUSED(a->last_used_consumable_item_type, ITEM_TYPE_SPECTRAL + 1);
     EXPECT_REFUSED(a->last_used_consumable_tarot_planet_type, TAROT_TYPE_COUNT);
 
@@ -401,7 +402,7 @@ int test_save(void)
     // mutate a couple of cards and shuffle the current deck
     g_save_state_a.all_cards.cards[0].enhancement = CARD_ENHANCEMENT_STEEL;
     g_save_state_a.all_cards.cards[1].seal = CARD_SEAL_GOLD;
-    g_save_state_a.all_cards.cards[2].extra_chips = 30;
+    g_save_state_a.all_cards.cards[2].extra_chips = 65535 + 5;
     g_save_state_a.all_cards.cards[3].edition = CARD_EDITION_POLYCHROME;
     g_save_state_a.all_cards.cards[4].played_this_ante = true;
 
@@ -470,6 +471,8 @@ int test_save(void)
     for (int i = 0; i < 52; i++) g_seedrun.deck[i] = (int16_t)(51 - i);
     g_seedrun.idol_front = 51;
     g_seedrun.mail_front = -1;
+    g_seedrun.idol_rank = CARD_RANK_ACE;
+    g_seedrun.mail_rank = 8;
     g_seedrun.ancient_suit = 'H';
     g_seedrun.orbital[3].ante = -2;
     g_seedrun.orbital[3].hand[1] = GAME_POKER_HAND_FLUSH;
@@ -531,7 +534,7 @@ int test_save(void)
     TEST_ASSERT_EQ_INT(g_save_state_b.all_cards.card_count, 52);
     TEST_ASSERT_EQ_INT(g_save_state_b.all_cards.cards[0].enhancement, CARD_ENHANCEMENT_STEEL);
     TEST_ASSERT_EQ_INT(g_save_state_b.all_cards.cards[1].seal, CARD_SEAL_GOLD);
-    TEST_ASSERT_EQ_INT(g_save_state_b.all_cards.cards[2].extra_chips, 30);
+    TEST_ASSERT_EQ_INT(g_save_state_b.all_cards.cards[2].extra_chips, 65540);
     TEST_ASSERT_EQ_INT(g_save_state_b.all_cards.cards[3].edition, CARD_EDITION_POLYCHROME);
     TEST_ASSERT(g_save_state_b.all_cards.cards[4].played_this_ante);
     TEST_ASSERT(!g_save_state_b.all_cards.cards[5].played_this_ante);
@@ -596,6 +599,8 @@ int test_save(void)
     EXPECT_REFUSED(g_seedrun.ancient_suit, 'X');
     EXPECT_REFUSED(g_seedrun.orbital[0].hand[0], GAME_POKER_HAND_COUNT);
     EXPECT_REFUSED(g_seedrun.ante_offset, 2);
+    EXPECT_REFUSED(g_seedrun.idol_rank, CARD_RANK_ACE + 1);
+    EXPECT_REFUSED(g_seedrun.mail_rank, CARD_RANK_ACE + 1);
 
     // ---------- corruption detection ----------
     // bad magic

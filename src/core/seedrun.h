@@ -26,6 +26,7 @@ struct SeedRun
     int8_t  idol_front, mail_front, castle_front;   // this round's targets: bala_cards index, or -1
     char    ancient_suit;                           // 'S','H','C','D'
     bool    first_shop_buffoon;                     // the run's guaranteed Buffoon Pack was given
+    int8_t  idol_rank, mail_rank;                   // what is tested: an all-Stone deck shows the Ace but keeps the last rank
     struct { int16_t ante; uint8_t hand[2]; } orbital[SEEDRUN_ORBITAL_SLOTS];   // GAME_POKER_HAND_* for Small, Big
 };
 
@@ -57,6 +58,7 @@ int  seedrun_get_new_boss(struct GameState *state);         // GAME_BLIND_*
 void seedrun_roll_blind_tags(struct GameState *state);      // both skip tags of a new ante
 void seedrun_enter_blind_select(struct GameState *state);   // the Orbital Tag hands, rolled once per ante
 void seedrun_end_round(struct GameState *state);            // blind beaten: next voucher (boss) and round targets
+bool seedrun_shown_before(const struct GameState *state, const struct Card *a, const struct Card *b);    // in a sorted hand
 void seedrun_shuffle(struct GameState *state, const char *key);     // key without the ante: "nr", "cashout"
 void seedrun_deal(const struct GameState *state, struct CardReferences *deck);  // the deck in its current order
 void seedrun_return_hand(const struct GameState *state);    // a pack closed: its hand goes under the deck
@@ -74,7 +76,9 @@ void seedrun_create_item(const struct GameState *state, BalaType type, bool lege
 // Jokers and consumables carry their sort_id. Playing cards have it in g_seedrun.card_sort_id.
 int  seedrun_new_sort_id(void);
 void seedrun_number_cards(const struct GameState *state);   // gives new playing cards their sort_id
-void seedrun_card_created(int card_index);
+// A cleared card at the end of all_cards or, once that is full, in the slot of a destroyed card other than `keep`.
+// NULL when every slot is a live card.
+struct Card *seedrun_new_card(struct GameState *state, const struct Card *keep);
 void seedrun_card_from_shop(int card_index, int slot);
 void seedrun_card_from_pack(int card_index, int slot);
 void seedrun_set_round_target(struct Joker *joker);         // Ancient Joker, The Idol, Mail-In Rebate, Castle

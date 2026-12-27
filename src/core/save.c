@@ -157,8 +157,7 @@ static void write_card(SaveCursor *c, const struct Card *card)
 {
     cur_w8(c, card->rank);
     cur_w8(c, card->suit);
-    cur_w8(c, (uint8_t)(card->extra_chips & 0xFF));
-    cur_w8(c, (uint8_t)((card->extra_chips >> 8) & 0xFF));
+    cur_w32(c, card->extra_chips);
     cur_w8(c, card->enhancement);
     cur_w8(c, card->edition);
     cur_w8(c, card->seal);
@@ -168,12 +167,9 @@ static void write_card(SaveCursor *c, const struct Card *card)
 
 static bool read_card(SaveCursor *c, struct Card *card)
 {
-    uint8_t lo, hi;
     if (!cur_r8(c, &card->rank)) return false;
     if (!cur_r8(c, &card->suit)) return false;
-    if (!cur_r8(c, &lo)) return false;
-    if (!cur_r8(c, &hi)) return false;
-    card->extra_chips = (uint16_t)(lo | (hi << 8));
+    if (!cur_r32(c, &card->extra_chips)) return false;
     if (!cur_r8(c, &card->enhancement)) return false;
     if (!cur_r8(c, &card->edition)) return false;
     if (!cur_r8(c, &card->seal)) return false;
@@ -251,6 +247,8 @@ static void write_draws(SaveCursor *c, const struct GameState *state)
         cur_w8(c, s->orbital[i].hand[0]);
         cur_w8(c, s->orbital[i].hand[1]);
     }
+    cur_w8(c, (uint8_t)s->idol_rank);
+    cur_w8(c, (uint8_t)s->mail_rank);
 }
 
 static bool read_draws(SaveCursor *c)
@@ -326,6 +324,10 @@ static bool read_draws(SaveCursor *c)
             if (!cur_r8(c, &s->orbital[i].hand[k]) || s->orbital[i].hand[k] >= GAME_POKER_HAND_COUNT) return false;
         }
     }
+    if (!cur_r8(c, &small) || small > CARD_RANK_ACE) return false;
+    s->idol_rank = (int8_t)small;
+    if (!cur_r8(c, &small) || small > CARD_RANK_ACE) return false;
+    s->mail_rank = (int8_t)small;
     return true;
 }
 
@@ -366,6 +368,7 @@ static void write_core(SaveCursor *c, const struct GameState *state)
         cur_w32(c, (uint32_t)joker->value);
         cur_w32(c, (uint32_t)joker->sell_bonus);
         cur_w32(c, (uint32_t)joker->sort_id);
+        cur_wdbl(c, joker->x_mult);
     }
 
     for (int i = 0; i < state->consumables.item_count && i < MAX_CONSUMABLES; i++)
@@ -462,6 +465,7 @@ static void write_core(SaveCursor *c, const struct GameState *state)
     cur_w32(c, (uint32_t)state->shop.reroll_cost);
     cur_w32(c, (uint32_t)state->current_blinds[2].type);
     cur_w8(c, state->joker_pool_flags);
+    cur_w8(c, (uint8_t)state->blind_state.ox_most_played_hand);
 }
 
 // ---------- extension block ----------
@@ -619,7 +623,6 @@ static void write_live_round(SaveCursor *c, const struct GameState *state)
     cur_w8(c, (uint8_t)((b->disabled ? 1 : 0) | (b->triggered ? 2 : 0) | (b->prepped ? 4 : 0) | (b->manacle_active ? 8 : 0)));
     cur_w32(c, b->eye_hands_played_mask);
     cur_w32(c, (uint32_t)b->mouth_only_hand);
-    cur_w32(c, (uint32_t)b->ox_most_played_hand);
     cur_w32(c, (uint32_t)b->discards_sub);
     cur_w32(c, (uint32_t)b->hands_sub);
     cur_wdbl(c, b->chip_target_mult);
@@ -635,6 +638,7 @@ static void write_live_round(SaveCursor *c, const struct GameState *state)
         cur_w8(c, (uint8_t)((j->debuffed ? 1 : 0) | (j->face_down ? 2 : 0)));
     }
     write_index_list(c, state, state->hand.cards, state->hand.card_count);
+    cur_w8(c, state->blind_begun ? 1 : 0);
 }
 
 static void write_live_shop(SaveCursor *c, const struct GameState *state)
@@ -676,9 +680,9 @@ static void write_ext(SaveCursor *c, const struct GameState *state)
     // d6 byte: bit 0 = D6 tag, bits 1-7 = challenge index + 1 (0 = none; old saves read as no challenge, no version bump)
     int ch = (state->challenge >= 0 && state->challenge < 127) ? state->challenge + 1 : 0;
     cur_w8(c, (uint8_t)((state->shop_d6_active ? 1 : 0) | (ch << 1)));
-    if (!state->snapshot_live) return;
+    // the start-of-round checkpoint needs it too: the select-blind Jokers have already changed the round
     if (state->stage == GAME_STAGE_INGAME) write_live_round(c, state);
-    else if (state->stage == GAME_STAGE_SHOP) write_live_shop(c, state);
+    else if (state->snapshot_live && state->stage == GAME_STAGE_SHOP) write_live_shop(c, state);
 }
 
 static void write_payload(SaveCursor *c, const struct GameState *state)
@@ -750,7 +754,6 @@ static bool read_live_round(SaveCursor *c, struct GameState *state)
     b->manacle_active = (flag & 8) != 0;
     if (!cur_r32(c, &b->eye_hands_played_mask)) return false;
     READ_I32(b->mouth_only_hand);
-    READ_I32(b->ox_most_played_hand);
     READ_I32(b->discards_sub);
     READ_I32(b->hands_sub);
     if (!cur_rdbl(c, &b->chip_target_mult)) return false;
@@ -776,7 +779,9 @@ static bool read_live_round(SaveCursor *c, struct GameState *state)
     }
     state->played_hand.card_count = 0;
     state->scoring_card_count = 0;
-    return read_index_list(c, state, &state->hand);
+    if (!read_index_list(c, state, &state->hand) || !cur_r8(c, &flag) || flag > 1) return false;
+    state->blind_begun = flag != 0;
+    return true;
 }
 
 static bool read_live_shop(SaveCursor *c, struct GameState *state)
@@ -845,8 +850,8 @@ static bool read_ext(SaveCursor *c, struct GameState *state)
     state->challenge = (int)(flag >> 1) - 1;
     if (state->challenge >= CHALLENGE_COUNT) return false;
     state->snapshot_live = live != 0;
+    if (state->stage == GAME_STAGE_INGAME && !(live && state->sub_stage != GAME_SUBSTAGE_INGAME_PICK_HAND)) return read_live_round(c, state);
     if (!live) return true;
-    if (state->stage == GAME_STAGE_INGAME && state->sub_stage == GAME_SUBSTAGE_INGAME_PICK_HAND) return read_live_round(c, state);
     if (state->stage == GAME_STAGE_SHOP && state->sub_stage == GAME_SUBSTAGE_SHOP_MAIN) return read_live_shop(c, state);
     return false;
 }
@@ -959,6 +964,7 @@ static bool deserialize_checked(struct GameState *state, const uint8_t *buffer, 
         if (!cur_r32(c, &v)) return false;
         joker->sell_bonus = (int)v;
         READ_U32(joker->sort_id);
+        if (!cur_rdbl(c, &joker->x_mult)) return false;
     }
 
     for (int i = 0; i < state->consumables.item_count; i++)
@@ -1107,6 +1113,8 @@ static bool deserialize_checked(struct GameState *state, const uint8_t *buffer, 
     READ_U32(state->shop.reroll_cost);
     READ_U32(state->current_blinds[2].type);
     if (!cur_r8(c, &state->joker_pool_flags)) return false;
+    if (!cur_r8(c, &small) || small >= GAME_POKER_HAND_COUNT) return false;
+    state->blind_state.ox_most_played_hand = small;
     if (state->shop.total_items < 0 || state->shop.total_items > MAX_ITEM_TYPES ||
         state->current_blinds[2].type < 0 || state->current_blinds[2].type >= GAME_BLIND_TYPE_COUNT) return false;
     if (state->blind < GAME_BLIND_SMALL || state->blind > 2 ||

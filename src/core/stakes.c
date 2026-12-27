@@ -1,4 +1,5 @@
 #include "stakes.h"
+#include "jokers.h"
 #include "shop.h"
 #include "decks.h"
 #include "rng.h"
@@ -166,7 +167,7 @@ int stake_end_of_round_joker(struct GameState *state, int index)
     struct Joker *j = &state->jokers.jokers[index];
     int rent = j->rental ? STAKE_RENTAL_FEE : 0;
     state->wealth -= rent;
-    if (j->perishable && j->perish_tally > 0 && --j->perish_tally == 0) j->debuffed = true;
+    if (j->perishable && j->perish_tally > 0 && --j->perish_tally == 0) joker_set_debuffed(state, j, true);
     return rent;
 }
 
@@ -192,7 +193,9 @@ double stake_ante_base_score(int scaling_index, int ante)
     double c = ante - STAKE_WIN_ANTE;
     double d = 1.0 + 0.2 * c;
     double amount = floor(a * pow(1.6 + pow(0.75 * c, d), c));
-    if (!(amount <= DBL_MAX)) return DBL_MAX;   // (x87 keeps >1e308 finite in a register, so compare, don't isfinite) beyond ~1e308 (ante 39 on the harshest scaling): vanilla's fmod would give NaN and the blind could never be beaten
+    // misc_functions.lua:950: the game's fmod of infinity is NaN, so ante 39 and later cannot be beaten.
+    // Compared instead of isfinite() because x87 keeps values beyond DBL_MAX finite in a register.
+    if (!(amount <= DBL_MAX)) return NAN;
     return amount - fmod(amount, pow(10.0, floor(log10(amount) - 1.0)));
 }
 

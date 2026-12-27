@@ -1088,7 +1088,8 @@ double challenge_cap_chips(const struct ChallengeDef *c, double chips, int dolla
 }
 int challenge_hand_size_penalty(const struct ChallengeDef *c, int dollars)
 {
-    return c && c->minus_hand_size_per_x_dollar > 0 && dollars > 0 ? dollars / c->minus_hand_size_per_x_dollar : 0;
+    // cardarea.lua:299: math.floor, so $1 of debt is already worth a card
+    return c && c->minus_hand_size_per_x_dollar > 0 ? (int)floor((double)dollars / c->minus_hand_size_per_x_dollar) : 0;
 }
 bool challenge_flip_card(const struct ChallengeDef *c, double roll) { return c && c->flipped_cards > 0 && roll < 1.0 / c->flipped_cards; }
 bool challenge_all_eternal(const struct ChallengeDef *c) { return c && c->all_eternal; }

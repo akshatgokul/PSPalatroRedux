@@ -27,7 +27,7 @@ What changed when the C core moved from its mix of 1.0.0n and 1.0.1f rules to 1.
 | Raised Fist | scored once, after the held cards | scored on its held card, so Red Seal and Mime repeat it | card.lua:3320, state_events.lua:814 |
 | Flower Pot | ignored debuffed cards | a debuffed card counts by its suit, a debuffed Wild Card does not | card.lua:3814 |
 | Yorick | a countdown message on each discard | a message only when the counter fills | card.lua:2788 |
-| Riff-raff with Madness or Ceremonial Dagger | could draw the joker just destroyed | cannot | card.lua:2503, 2529 |
+| Riff-raff with Madness or Ceremonial Dagger | could draw the joker just destroyed | cannot, unless Showman is owned | card.lua:2503, 2529 |
 
 Pool order follows the new rarities (`core/pool_data.c`), so shops, packs, Judgement and Wraith give different jokers for a seed than before.
 
@@ -104,7 +104,7 @@ shake) are effects the port does not have.
 
 ## Saves
 
-Run saves are version 10: the first-pack flag, the Planets used and whether the seed was typed. Older run saves are refused, not deleted.
+Run saves are version 11: the round after the select-blind Jokers, exact XMult sums, The Ox's target, the ranks The Idol and Mail-In Rebate test, and Hiker chips in 32 bits. Older run saves are refused, not deleted.
 
 ## Checked and already right
 

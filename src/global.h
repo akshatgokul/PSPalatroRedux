@@ -64,6 +64,7 @@ bool game_util_has_joker_type(int joker_type);
 int game_util_get_joker_type_count(int joker_type);
 int game_util_get_real_joker_type_count(int joker_type);
 bool game_util_is_card_suit(struct Card *card, int suit);
+void game_util_eval_played_hand();      // judges the played hand once; the functions below read the result
 bool game_util_played_hand_contains_pair();
 bool game_util_played_hand_contains_three_of_a_kind();
 bool game_util_played_hand_contains_four_of_a_kind();
@@ -109,7 +110,7 @@ int game_util_get_first_shop_booster_item_index();
 float random_float(float min, float max);
 void game_util_get_joker_hint_value(struct Joker *joker, char *dst);
 void game_util_get_tarot_hint_value(struct Tarot *tarot, char *dst);
-bool game_util_can_tarot_be_used(int type);
+bool game_util_can_tarot_be_used(int type, bool owned);     // owned: it frees its own consumable slot
 bool game_util_can_spectral_be_used(int type);
 int game_util_get_spectral_sell_price(struct Spectral *spectral);
 int game_util_get_spectral_buy_price(struct Spectral *spectral);
@@ -178,7 +179,6 @@ bool game_init_load_file_values();
 
 double game_get_ante_base_score();
 double game_get_current_blind_score();
-void game_sort_hand_by_rank();
 void game_sort_hand();
 void game_set_card_hand_positions();
 void game_set_card_hand_initial_positions();
@@ -224,7 +224,9 @@ void game_set_initial_position(struct DrawObject *draw);
 
 void game_remove_card_from_played_hand(int index);
 void game_remove_card_from_full_deck(struct Card *card);
-void game_notify_card_destroyed(struct Card *card);   // Caino / Glass Joker growth
+void game_notify_card_destroyed(struct Card *card, bool shattered);   // Caino / Glass Joker growth
+void game_refresh_debuffs(struct Card *card);
+void game_begin_blind();
 void game_notify_cards_added(int count);               // Hologram growth
 void game_remove_invalid_cards_full_deck();
 

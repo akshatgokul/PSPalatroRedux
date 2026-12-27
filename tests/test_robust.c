@@ -195,36 +195,39 @@ static void test_determinism(void)
     TEST_ASSERT_EQ_INT(distinct, 20);
 }
 
-// ante 1-39 base scores: finite, positive, non-decreasing; the product of chips x mult stays a finite double
+// ante 1-38 base scores: finite, positive, non-decreasing; from ante 39 on get_blind_amount (misc_functions.lua:919)
+// overflows to NaN, which no score beats (was capped at DBL_MAX before T-S1-066); the product of chips x mult stays a finite double
 static void test_score_limits(void)
 {
     for (int scaling = 0; scaling <= 2; scaling++)
     {
         double prev = 0.0;
-        for (int ante = 1; ante <= 39; ante++)
+        for (int ante = 1; ante <= 38; ante++)
         {
             double s = stake_ante_base_score(scaling, ante);
             TEST_ASSERT(isfinite(s) && s > 0.0 && s >= prev);
             prev = s;
         }
         TEST_CASE();
-        TEST_ASSERT(prev > 1e30);           // ante 39 is astronomically large but still a finite double
+        TEST_ASSERT(prev > 1e30);           // ante 38 is astronomically large but still a finite double
+        TEST_ASSERT(isnan(stake_ante_base_score(scaling, 39)));
     }
     TEST_ASSERT_EQ_DBL(stake_ante_base_score(0, 8), 50000, 0);
     TEST_ASSERT_EQ_DBL(stake_ante_base_score(2, 8), 200000, 0);
 
     // Plain double math: a huge chips x mult saturates to infinity instead of wrapping.
-    // Documented cap: scores are doubles (max ~1.8e308); beyond that they read "inf" and always beat the blind.
+    // Documented cap: scores are doubles (max ~1.8e308); beyond that they read "inf" and beat every blind up to ante 38.
     volatile double huge = 1e200, product;   // volatile: x87 would keep 1e400 in an extended register
     product = huge * huge;
     double big = product;
-    TEST_ASSERT(isinf(big) && big > stake_ante_base_score(2, 39));
+    TEST_ASSERT(isinf(big) && big > stake_ante_base_score(2, 38) && !(big >= stake_ante_base_score(2, 39)));
     char text[32];
     format_score(big, text, sizeof(text));
     TEST_ASSERT(strlen(text) < sizeof(text));
-    format_score(stake_ante_base_score(2, 39), text, sizeof(text));
+    format_score(stake_ante_base_score(2, 38), text, sizeof(text));
     TEST_ASSERT(strstr(text, "e") != NULL);
-    TEST_ASSERT(joker_mr_bones_saves(big, stake_ante_base_score(0, 39)));
+    TEST_ASSERT(joker_mr_bones_saves(big, stake_ante_base_score(0, 38)));
+    TEST_ASSERT(!joker_mr_bones_saves(big, stake_ante_base_score(0, 39)));
 }
 
 int test_robust(void)

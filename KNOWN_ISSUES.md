@@ -17,12 +17,6 @@ there is in [docs/rules_1_0_1o.md](docs/rules_1_0_1o.md).
 - **Restart with the same seed.** The pause menu has no entry for it. Use New
   Run and type the seed. A typed seed records no joker wins, as in the game.
 
-## Game rules
-
-- **Ante 39 and later** (on all three scalings) have their blind score capped
-  at `DBL_MAX`, about 1.8e308. The game's own formula overflows there and gives
-  a blind that cannot be beaten.
-
 ## Display
 
 - **Seals** work but are not drawn on the cards or named in the card's hint.
