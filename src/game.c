@@ -806,6 +806,8 @@ bool game_skip_blind()
             struct Item item;
             seedrun_create_item(&g_game_state, BTYPE_JOKER, false, 0, false, BC_NONE, "top", &item);
             game_add_joker(&item.info.joker);
+            // The new item has no position yet: drop it in from above, not from the (0,0) corner
+            game_set_object_off_screen(&g_game_state.jokers.jokers[g_game_state.jokers.joker_count - 1].draw);
         }
         game_set_initial_final_joker_position();
         event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_JOKER, 0, 0, 0, 10);
