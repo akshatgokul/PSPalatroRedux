@@ -44,6 +44,7 @@ int test_s1a(void);
 int test_seedparity(void);
 int test_options(void);
 int test_shop(void);
+int test_unlocks(void);
 
 static const struct
 {
@@ -84,6 +85,7 @@ static const struct
     { "seedparity", test_seedparity },
     { "options", test_options },
     { "shop", test_shop },
+    { "unlocks", test_unlocks },
 };
 
 int main(int argc, char **argv)

@@ -269,25 +269,58 @@ static void t_riff_raff_after_madness(void)
     TEST_ASSERT_EQ_INT(created, 120);
 }
 
+// Files of the earlier versions, byte for byte: magic, version, runs, wins, best ante, stake ceiling, (v2) Joker wins, checksum
+static size_t old_profile(uint8_t *b, int version, int stake)
+{
+    size_t size = version == 1 ? PROFILE_FILE_SIZE_V1 : PROFILE_FILE_SIZE_V2;
+    memset(b, 0, size);
+    memcpy(b, "PSPLPROF", 8);
+    b[8] = (uint8_t)version;
+    b[12] = 9;
+    b[16] = 7;
+    b[20] = 11;
+    b[24] = (uint8_t)stake;
+    if (version == 2) b[28 + JOKER_TYPE_CANIO] = STAKE_GOLD + 1;
+    uint32_t sum = save_checksum(b + 12, size - 16);
+    for (int i = 0; i < 4; i++) b[size - 4 + i] = (uint8_t)(sum >> (8 * i));
+    return size;
+}
+
 static void t_old_profile(void)
 {
-    // A version 1 file has no joker wins; it still loads
-    TEST_CASE();
-    struct Profile p;
-    uint8_t v2[PROFILE_FILE_SIZE], v1[PROFILE_FILE_SIZE_V1];
-    profile_init(&p);
-    p.runs = 9;
-    p.wins = 7;
-    TEST_ASSERT(profile_serialize(&p, v2, sizeof(v2)));
-    memcpy(v1, v2, sizeof(v1));
-    v1[8] = 1;
-    uint32_t sum = save_checksum(v1 + 12, 16);
-    for (int i = 0; i < 4; i++) v1[28 + i] = (uint8_t)(sum >> (8 * i));
-    memset(&p, 0xFF, sizeof(p));
-    TEST_ASSERT(profile_deserialize(&p, v1, sizeof(v1)));
-    TEST_ASSERT_EQ_INT(p.runs, 9);
-    TEST_ASSERT_EQ_INT(p.wins, 7);
-    TEST_ASSERT_EQ_INT(p.joker_stake_won[JOKER_TYPE_CANIO], 0);
+    // A profile from before unlocks still loads, and keeps everything open (owner decision)
+    for (int version = 1; version <= 2; version++)
+    {
+        TEST_CASE();
+        struct Profile p;
+        uint8_t b[PROFILE_FILE_SIZE_V2];
+        size_t size = old_profile(b, version, 3);
+        memset(&p, 0xFF, sizeof(p));
+        TEST_ASSERT(profile_deserialize(&p, b, size));
+        TEST_ASSERT_EQ_INT(p.runs, 9);
+        TEST_ASSERT_EQ_INT(p.wins, 7);
+        TEST_ASSERT_EQ_INT(p.best_ante, 11);
+        TEST_ASSERT_EQ_INT(p.joker_stake_won[JOKER_TYPE_CANIO], version == 2 ? STAKE_GOLD + 1 : 0);
+        TEST_ASSERT_EQ_INT(p.deck_stake_won[DECK_RED], 3);
+        for (int i = 0; i < BC_COUNT; i++) TEST_ASSERT(profile_is_unlocked(&p, i) && profile_is_discovered(&p, i));
+        TEST_ASSERT(p.all_unlocked && p.challenges_open == CHALLENGE_COUNT);
+        TEST_ASSERT(p.tutorial & PROFILE_TUTORIAL_DONE);        // T-S1-097: existing players have played it
+
+        uint8_t pack[SAVEPACK_HEADER_SIZE + PROFILE_FILE_SIZE_V2 + SAVEPACK_TRAILER_SIZE] = "PSPLPACK";     // the savedata around it
+        struct SavePackView view;
+        pack[8] = SAVEPACK_VERSION;
+        pack[12] = SAVEPACK_FLAG_HAS_PROFILE;
+        pack[16] = (uint8_t)size;
+        memcpy(pack + SAVEPACK_HEADER_SIZE, b, size);
+        uint32_t sum = save_checksum(pack + 8, SAVEPACK_HEADER_SIZE - 8 + size);
+        for (int i = 0; i < 4; i++) pack[SAVEPACK_HEADER_SIZE + size + i] = (uint8_t)(sum >> (8 * i));
+        TEST_ASSERT(save_pack_decode(pack, sizeof(pack), &view));
+        TEST_ASSERT(view.has_profile && view.profile_len == size);
+
+        old_profile(b, version, STAKE_COUNT);                   // no such stake
+        TEST_ASSERT(!profile_deserialize(&p, b, size));
+        TEST_ASSERT(!profile_deserialize(&p, b, size - 1));
+    }
 }
 
 // ---------- Scoring ----------

@@ -33,6 +33,7 @@ enum MenuScreen
     MENU_NEW_RUN,
     MENU_CHALLENGES,
     MENU_SEED,
+    MENU_PROFILE,
     MENU_OPTIONS,
     MENU_CUSTOMIZE_DECK,
     MENU_PAUSE
@@ -46,7 +47,6 @@ enum OptionRow
     OPTION_MOTION,
     OPTION_CONTRAST,
     OPTION_OVERCLOCK,
-    OPTION_UNLOCK_ALL,
     OPTION_STAKE_STICKERS,
     OPTION_REDUCED_MOTION,
     OPTION_CUSTOMIZE_DECK,
@@ -55,7 +55,7 @@ enum OptionRow
 };
 
 static const char *g_option_labels[OPTION_COUNT] = {
-    "Game Speed", "Music Volume", "SFX Volume", "Card Motion", "High Contrast Cards", "Overclock", "Unlock All",
+    "Game Speed", "Music Volume", "SFX Volume", "Card Motion", "High Contrast Cards", "Overclock",
     "Display Stake Stickers during Run", "Reduced Motion", "Customize Deck", "Back"
 };
 
@@ -67,20 +67,25 @@ static struct
     enum MenuScreen parent;         // where Options / New Run return to (title or pause)
     int cursor;
     int deck, stake;
-    char seed[FLOW_SEED_MAX + 1];   // empty = Random
+    bool seeded;                    // G.run_setup_seed: off = random seed, on = the box below, even when it is empty
+    char seed[FLOW_SEED_MAX + 1];
     int seed_cursor;
     bool has_save;
     bool quit;
     const char *notice;
     int notice_frames;
     int time;
+    int confirm;                    // Profile screen: the item that was pressed once, -1 = none
+    int confirm_time;
     int logo_texture;
 } g_menu;
 
 static const char *const g_title_items[] = { "Play", "Options", "Quit" };
 #define TITLE_ITEM_COUNT 3
 static const char *const g_play_items[] = { "New Run", "Continue", "Challenges", "Back" };
-static const char *const g_pause_items[] = { "Resume", "New Run", "Options", "Main Menu" };
+static const char *const g_profile_items[] = { "Unlock All", "Reset Profile", "Back" };
+static const char *const g_pause_items[] = { "Resume", "Restart", "New Run", "Options", "Main Menu" };
+#define PAUSE_ITEM_COUNT 5
 
 // ---- helpers ----------------------------------------------------------------
 
@@ -88,6 +93,7 @@ static void menu_go(enum MenuScreen screen, int cursor)
 {
     g_menu.screen = screen;
     g_menu.cursor = cursor;
+    g_menu.confirm = -1;
 }
 
 static void menu_close()
@@ -101,13 +107,21 @@ static void menu_set_notice(const char *text)
     g_menu.notice_frames = NOTICE_FRAMES;
 }
 
+// The game seeds from the pointer's position and time (misc_functions.lua:245); here it is when the button was pressed.
+static uint32_t menu_entropy()
+{
+    return sceKernelGetSystemTimeLow() ^ ((uint32_t)g_menu.time * 2654435761u);
+}
+
 static int menu_stake_limit()
 {
-#ifdef AUTOPLAY
-    return STAKE_COUNT - 1;
-#else
-    return flow_max_stake(g_settings.unlock_all, (int)game_get_profile()->stake_unlocked);
-#endif
+    const struct Profile *profile = game_get_profile();
+    return flow_max_stake(profile->all_unlocked, profile->deck_stake_won[g_menu.deck]);
+}
+
+static bool menu_deck_locked()
+{
+    return !profile_is_unlocked(game_get_profile(), seedrun_deck_center(g_menu.deck));
 }
 
 // Moves a vertical list cursor with the d-pad; returns true when CROSS confirms.
@@ -143,6 +157,7 @@ static void menu_open_new_run_screen(enum MenuScreen parent)
     g_menu.deck = CLAMP(g_settings.deck, 0, DECK_TYPE_COUNT - 1);
     g_menu.stake = CLAMP(g_settings.stake, 0, menu_stake_limit());
     g_menu.seed[0] = '\0';
+    g_menu.seeded = false;
 #ifdef AUTOPLAY
     if (g_settings.seed[0] != '\0' &&
         strcmp(g_settings.seed, "PSPALATRO") != 0 &&
@@ -153,6 +168,7 @@ static void menu_open_new_run_screen(enum MenuScreen parent)
             char ch = (*p >= 'a' && *p <= 'z') ? (char)(*p - 'a' + 'A') : *p;
             flow_seed_append(g_menu.seed, ch);
         }
+        g_menu.seeded = true;
     }
 #endif
     menu_go(MENU_NEW_RUN, 0);
@@ -161,6 +177,7 @@ static void menu_open_new_run_screen(enum MenuScreen parent)
 static void menu_open_title()
 {
     g_menu.has_save = game_has_save();
+    unlocks_check_career(game_get_profile());   // game.lua:1690
     audio_set_music_stage(MUSIC_MENU);
     menu_go(MENU_TITLE, 0);
 }
@@ -170,7 +187,7 @@ static void menu_open_title()
 static char g_ini_a[SETTINGS_BUFFER];
 static char g_ini_b[SETTINGS_BUFFER];
 
-#define SETTINGS_KEYS 7
+#define SETTINGS_KEYS 6
 
 // Rewrites only the keys the Options screen owns; every other line of settings.ini is kept.
 static bool menu_save_settings()
@@ -188,10 +205,9 @@ static bool menu_save_settings()
     snprintf(values[1], sizeof(values[1]), "%s", g_settings.move_cards ? "true" : "false");
     snprintf(values[2], sizeof(values[2]), "%s", g_settings.overclock ? "true" : "false");
     snprintf(values[3], sizeof(values[3]), "%s", g_settings.high_contrast ? "true" : "false");
-    snprintf(values[4], sizeof(values[4]), "%s", g_settings.unlock_all ? "true" : "false");
-    snprintf(values[5], sizeof(values[5]), "%s", g_settings.run_stake_stickers ? "true" : "false");
-    snprintf(values[6], sizeof(values[6]), "%s", g_settings.reduced_motion ? "true" : "false");
-    const char *keys[SETTINGS_KEYS + COLLAB_SUITS] = { "speed", "move_cards", "overclock", "high_contrast", "unlock_all", "run_stake_stickers", "reduced_motion" };
+    snprintf(values[4], sizeof(values[4]), "%s", g_settings.run_stake_stickers ? "true" : "false");
+    snprintf(values[5], sizeof(values[5]), "%s", g_settings.reduced_motion ? "true" : "false");
+    const char *keys[SETTINGS_KEYS + COLLAB_SUITS] = { "speed", "move_cards", "overclock", "high_contrast", "run_stake_stickers", "reduced_motion" };
     for (int suit = 0; suit < COLLAB_SUITS; suit++)
     {
         keys[SETTINGS_KEYS + suit] = collab_ini_key(suit);
@@ -234,8 +250,54 @@ static void menu_cycle_profile()
     menu_set_notice(notice);
 }
 
+#define CONFIRM_SOUND_FRAMES    4       // 0.06 s
+#define CONFIRM_LOCK_FRAMES     21      // 0.35 s
+
+// Unlock All and Reset Profile want a second press (button_callbacks.lua:252-366).
+static void menu_update_profile()
+{
+    int cursor = g_menu.cursor;
+    if (g_menu.confirm >= 0 && g_menu.time - g_menu.confirm_time == CONFIRM_SOUND_FRAMES) audio_play_sfx(SFX_TAROT2, 0.76f);
+    bool pressed = menu_list_input(3);
+    if (g_menu.cursor != cursor) g_menu.confirm = -1;
+
+    if (input_was_button_pressed(INPUT_BUTTON_CIRCLE) || (pressed && g_menu.cursor == 2))
+    {
+        audio_play_sfx(SFX_CANCEL, 1.0f);
+        menu_open_title();
+    }
+    else if (pressed && g_menu.cursor == 0 && game_get_profile()->all_unlocked)
+    {
+        audio_play_sfx(SFX_CANCEL, 1.0f);
+    }
+    else if (pressed && g_menu.confirm != g_menu.cursor)
+    {
+        audio_play_sfx(SFX_TAROT2, 1.0f);
+        g_menu.confirm = g_menu.cursor;
+        g_menu.confirm_time = g_menu.time;
+    }
+    else if (pressed && g_menu.time - g_menu.confirm_time >= CONFIRM_LOCK_FRAMES)
+    {
+        audio_play_sfx(SFX_BUTTON, 1.0f);
+        if (g_menu.cursor == 0)
+        {
+            profile_unlock_all(game_get_profile());
+            save_utility_save_profile(game_get_profile());
+        }
+        else game_reset_profile();
+        menu_set_notice(g_menu.cursor == 0 ? "Everything is unlocked" : "Profile reset");
+        menu_open_title();
+    }
+}
+
 static void menu_update_title()
 {
+    if (input_was_button_pressed(INPUT_BUTTON_SQUARE))
+    {
+        audio_play_sfx(SFX_BUTTON, 1.0f);
+        menu_go(MENU_PROFILE, 0);
+        return;
+    }
     if (input_was_button_pressed(INPUT_BUTTON_TRIANGLE))
     {
         menu_cycle_profile();
@@ -319,7 +381,7 @@ static void menu_update_play()
     }
 }
 
-// A starts the highlighted challenge (its own seed if it has one, else random), B goes back.
+// Cross starts the highlighted challenge, Circle goes back.
 static void menu_update_challenges()
 {
     if (input_was_button_pressed(INPUT_BUTTON_CIRCLE))
@@ -329,11 +391,14 @@ static void menu_update_challenges()
         return;
     }
     if (!menu_list_input(CHALLENGE_COUNT)) return;
+    if (g_menu.cursor >= game_get_profile()->challenges_open)
+    {
+        audio_play_sfx(SFX_CANCEL, 1.0f);
+        return;
+    }
 
     audio_play_sfx(SFX_BUTTON, 1.0f);
-    char seed[FLOW_SEED_MAX + 1];
-    flow_seed_random(sceKernelGetSystemTimeLow() ^ ((uint32_t)g_menu.time * 2654435761u), seed);
-    game_new_challenge_run(g_menu.cursor, seed);
+    game_new_challenge_run(g_menu.cursor, menu_entropy());
     audio_set_music_stage(MUSIC_MENU);
     menu_close();
 }
@@ -344,6 +409,7 @@ static void menu_update_new_run()
     if (deck_delta != 0)
     {
         g_menu.deck = flow_wrap(g_menu.deck, deck_delta, DECK_TYPE_COUNT);
+        g_menu.stake = MIN(g_menu.stake, menu_stake_limit());
         audio_play_sfx(SFX_HIGHLIGHT1, 1.0f);
     }
 
@@ -359,27 +425,33 @@ static void menu_update_new_run()
     {
         audio_play_sfx(SFX_BUTTON, 1.0f);
         g_menu.seed_cursor = 0;
+        g_menu.seeded = true;
         g_menu.screen = MENU_SEED;
     }
     else if (input_was_button_pressed(INPUT_BUTTON_TRIANGLE))
     {
         audio_play_sfx(SFX_BUTTON, 1.0f);
         g_menu.seed[0] = '\0';
+        g_menu.seeded = false;
     }
     else if (input_was_button_pressed(INPUT_BUTTON_CIRCLE))
     {
         menu_back_to_parent();
     }
+    else if (input_was_button_pressed(INPUT_BUTTON_CROSS) && menu_deck_locked())
+    {
+        audio_play_sfx(SFX_CANCEL, 1.0f);
+    }
     else if (input_was_button_pressed(INPUT_BUTTON_CROSS))
     {
         audio_play_sfx(SFX_BUTTON, 1.0f);
-        if (g_menu.seed[0] != '\0')
+        if (g_menu.seeded)
         {
             game_new_run(g_menu.deck, g_menu.stake, g_menu.seed);
         }
         else
         {
-            game_new_random_run(g_menu.deck, g_menu.stake, sceKernelGetSystemTimeLow() ^ ((uint32_t)g_menu.time * 2654435761u));
+            game_new_random_run(g_menu.deck, g_menu.stake, menu_entropy());
         }
         audio_set_music_stage(MUSIC_MENU);
         menu_close();
@@ -458,9 +530,6 @@ static bool menu_option_adjust(int row, int delta)
             g_settings.overclock = !g_settings.overclock;
             menu_apply_overclock();
             return true;
-        case OPTION_UNLOCK_ALL:
-            g_settings.unlock_all = !g_settings.unlock_all;
-            return true;
         case OPTION_STAKE_STICKERS:
             g_settings.run_stake_stickers = !g_settings.run_stake_stickers;
             return true;
@@ -521,15 +590,20 @@ static void menu_update_pause()
         menu_close();
         return;
     }
-    if (!menu_list_input(4)) return;
+    if (!menu_list_input(PAUSE_ITEM_COUNT)) return;
 
     audio_play_sfx(SFX_BUTTON, 1.0f);
     switch (g_menu.cursor)
     {
         case 0: menu_close(); break;
-        case 1: menu_open_new_run_screen(MENU_PAUSE); break;
-        case 2: menu_open_options(MENU_PAUSE); break;
-        case 3:
+        case 1:
+            game_restart_run(menu_entropy());
+            audio_set_music_stage(MUSIC_MENU);
+            menu_close();
+            break;
+        case 2: menu_open_new_run_screen(MENU_PAUSE); break;
+        case 3: menu_open_options(MENU_PAUSE); break;
+        case 4:
             game_autosave_on_exit();
             menu_open_title();
             break;
@@ -550,6 +624,7 @@ void menu_update()
             break;
         }
         case MENU_TITLE:    menu_update_title(); break;
+        case MENU_PROFILE:  menu_update_profile(); break;
         case MENU_PLAY:     menu_update_play(); break;
         case MENU_NEW_RUN:  menu_update_new_run(); break;
         case MENU_CHALLENGES: menu_update_challenges(); break;
@@ -720,7 +795,7 @@ static void menu_draw_title()
     }
 
     static const struct UiPrompt title_prompts[] = {
-        P2(UI_ICON_UP, UI_ICON_DOWN, "Select"), P1(UI_ICON_CROSS, "Confirm"), P1(UI_ICON_TRIANGLE, "Profile")
+        P2(UI_ICON_UP, UI_ICON_DOWN, "Select"), P1(UI_ICON_CROSS, "Confirm"), P1(UI_ICON_TRIANGLE, "Profile"), P1(UI_ICON_SQUARE, "Manage")
     };
     static const struct UiPrompt play_prompts[] = {
         P2(UI_ICON_UP, UI_ICON_DOWN, "Select"), P1(UI_ICON_CROSS, "Confirm"), P1(UI_ICON_CIRCLE, "Back")
@@ -729,7 +804,7 @@ static void menu_draw_title()
     {
         menu_draw_list(g_title_items, TITLE_ITEM_COUNT, 136.0f, 28.0f, 130.0f, false);
         menu_draw_profile_box();
-        draw_ui_prompt_bar(title_prompts, 3);
+        draw_ui_prompt_bar(title_prompts, 4);
         graphics_draw_text_center(font_small, "Fan project - not affiliated with", SCREEN_WIDTH / 2.0f, CAPTION_Y - 13.0f, 1.0f, UI_JOKER_GREY);
         graphics_draw_text_center(font_small, "Playstack or LocalThunk", SCREEN_WIDTH / 2.0f, CAPTION_Y, 1.0f, UI_JOKER_GREY);
     }
@@ -738,6 +813,32 @@ static void menu_draw_title()
         menu_draw_list(g_play_items, 4, 124.0f, 28.0f, 130.0f, true);
         draw_ui_prompt_bar(play_prompts, 3);
     }
+}
+
+static void menu_draw_profile()
+{
+    const struct Profile *profile = game_get_profile();
+    char text[64];
+    snprintf(text, sizeof(text), "Profile P%d", game_get_profile_slot() + 1);
+    menu_draw_title_text(text);
+    snprintf(text, sizeof(text), "%u runs   %u wins   best Ante %u", (unsigned)profile->runs, (unsigned)profile->wins, (unsigned)profile->best_ante);
+    graphics_draw_text_center(font_small, text, SCREEN_WIDTH / 2.0f, 50.0f, 1.0f, COLOR_WHITE);
+    for (int i = 0; i < 3; i++)
+    {
+        menu_draw_button(SCREEN_WIDTH / 2.0f, 76.0f + i * 30.0f, 170.0f, g_profile_items[i], i == 0 ? UI_ORANGE : UI_RED,
+                         g_menu.cursor == i, i != 0 || !profile->all_unlocked);
+    }
+    if (g_menu.confirm >= 0)
+    {
+        graphics_draw_text_center(font_small, g_menu.confirm == 0 ? "WARNING! This unlocks the complete Collection for this profile"
+                                  : "WARNING! This erases all progress and the saved run of this profile",
+                                  SCREEN_WIDTH / 2.0f, 180.0f, 1.0f, UI_MONEY);
+        graphics_draw_text_center(font_small, "Select again to confirm", SCREEN_WIDTH / 2.0f, 196.0f, 1.0f, COLOR_WHITE);
+    }
+    static const struct UiPrompt prompts[] = {
+        P2(UI_ICON_UP, UI_ICON_DOWN, "Select"), P1(UI_ICON_CROSS, "Confirm"), P1(UI_ICON_CIRCLE, "Back")
+    };
+    draw_ui_prompt_bar(prompts, 3);
 }
 
 #define CH_ROWS     11
@@ -750,6 +851,7 @@ static void menu_draw_challenges()
     static const struct UiPrompt prompts[] = {
         P2(UI_ICON_UP, UI_ICON_DOWN, "Select"), P1(UI_ICON_CROSS, "Start"), P1(UI_ICON_CIRCLE, "Back")
     };
+    const struct Profile *profile = game_get_profile();
     menu_draw_background();
     menu_draw_title_text("Challenges");
 
@@ -761,7 +863,8 @@ static void menu_draw_challenges()
         float y = top + 4.0f + (i - first) * CH_ROW_H;
         bool sel = i == g_menu.cursor;
         if (sel) draw_ui_rect(12.0f, y, CH_LIST_W - 8.0f, CH_ROW_H - 1.0f, 3.0f, UI_ORANGE);
-        graphics_draw_text(font_small, g_challenges[i].name, 18.0f, y + 1.0f, 1.0f, sel ? COLOR_WHITE : UI_JOKER_GREY);
+        graphics_draw_text(font_small, i < profile->challenges_open ? g_challenges[i].name : "Locked", 18.0f, y + 1.0f, 1.0f, sel ? COLOR_WHITE : UI_JOKER_GREY);
+        if (profile->challenges_done >> i & 1) draw_ui_rect(CH_LIST_W - 10.0f, y + 3.0f, 9.0f, 9.0f, 2.0f, UI_GREEN);
     }
 
     const struct ChallengeDef *ch = &g_challenges[g_menu.cursor];
@@ -769,6 +872,16 @@ static void menu_draw_challenges()
     menu_draw_panel(dx, top, dw, h);
     char lines[8][64], buf[96];
     float y = top + 8.0f;
+    if (g_menu.cursor >= profile->challenges_open)
+    {
+        if (profile->challenges_open > 0) snprintf(buf, sizeof(buf), "Locked");
+        else snprintf(buf, sizeof(buf), "Win a run with at least %d different decks to unlock Challenge mode (%d/%d)",
+                      PROFILE_CHALLENGE_DECKS, profile_winning_decks(profile), PROFILE_CHALLENGE_DECKS);
+        int count = menu_wrap(buf, dw - 16.0f, lines, 8);
+        for (int i = 0; i < count; i++, y += LINE_H) graphics_draw_text(font_small, lines[i], dx + 8.0f, y, 1.0f, COLOR_WHITE);
+        draw_ui_prompt_bar(prompts, 3);
+        return;
+    }
     int n = menu_wrap(ch->name, dw - 16.0f, lines, 3);
     for (int i = 0; i < n; i++, y += LINE_H) graphics_draw_text(font_small, lines[i], dx + 8.0f, y, 1.0f, COLOR_WHITE);
     y += 4.0f;
@@ -811,28 +924,37 @@ static void menu_draw_deck_panel()
     float cx = x + DECK_W / 2.0f;
 
     menu_draw_panel(x, y, DECK_W, PANEL_H);
-    static int cached_deck = -1;
+    const bool deck_locked = menu_deck_locked();
+    const char *name = deck_locked ? "Locked" : deck->name;
+    static const char *cached_name = NULL;
     static float cached_name_w = 0.0f;
-    if (cached_deck != g_menu.deck)
+    if (cached_name != name)
     {
-        cached_name_w = graphics_get_text_width(font_small, deck->name);
-        cached_deck = g_menu.deck;
+        cached_name_w = graphics_get_text_width(font_small, name);
+        cached_name = name;
     }
-    graphics_draw_text_center(font_small, deck->name, cx, y + 13.0f, 1.0f, COLOR_WHITE);
+    graphics_draw_text_center(font_small, name, cx, y + 13.0f, 1.0f, COLOR_WHITE);
     draw_ui_button_icon(UI_ICON_LEFT, cx - cached_name_w / 2.0f - 20.0f, y + 5.0f, 16.0f);
     draw_ui_button_icon(UI_ICON_RIGHT, cx + cached_name_w / 2.0f + 4.0f, y + 5.0f, 16.0f);
 
     // Deck back at its native 1x size: pixel-exact.
     float art_x = x + 10.0f, art_y = y + 28.0f;
+    int u = deck_locked ? 4 : deck->u, v = deck_locked ? 0 : deck->v;      // back.lua:16
     graphics_set_texture(tex_enhancers, GRAPHICS_TEXTURE_FILTER_NEAREST);
     graphics_draw_quad(art_x + 2.0f, art_y + 3.0f, DECK_ART_W, DECK_ART_H,
-                       deck->u * DECK_SHEET_CELL_W + 1, deck->v * DECK_SHEET_CELL_H + 1, DECK_ART_W, DECK_ART_H, UI_SHADOW);
+                       u * DECK_SHEET_CELL_W + 1, v * DECK_SHEET_CELL_H + 1, DECK_ART_W, DECK_ART_H, UI_SHADOW);
     graphics_draw_quad(art_x, art_y, DECK_ART_W, DECK_ART_H,
-                       deck->u * DECK_SHEET_CELL_W + 1, deck->v * DECK_SHEET_CELL_H + 1, DECK_ART_W, DECK_ART_H, COLOR_WHITE);
+                       u * DECK_SHEET_CELL_W + 1, v * DECK_SHEET_CELL_H + 1, DECK_ART_W, DECK_ART_H, COLOR_WHITE);
 
     const char *lines[HINT_DECK_LENGTH];
     int count = 0;
-    for (int i = 0; i < HINT_DECK_LENGTH; i++)
+    char hint[3][40];
+    if (deck_locked)
+    {
+        count = unlocks_deck_hint(game_get_profile(), g_menu.deck, hint);
+        for (int i = 0; i < count; i++) lines[i] = hint[i];
+    }
+    else for (int i = 0; i < HINT_DECK_LENGTH; i++)
     {
         if (deck->hint_lines[i] != NULL) lines[count++] = deck->hint_lines[i];
     }
@@ -887,10 +1009,10 @@ static void menu_draw_new_run()
     menu_draw_stake_panel();
 
     char seed[40];
-    snprintf(seed, sizeof(seed), "Seed: %s", g_menu.seed[0] != '\0' ? g_menu.seed : "Random");
+    snprintf(seed, sizeof(seed), "Seed: %s", !g_menu.seeded ? "Random" : g_menu.seed[0] != '\0' ? g_menu.seed : "(empty)");
     float row_y = PANEL_Y + PANEL_H + 6.0f;
     menu_draw_button(DECK_X + DECK_W / 2.0f, row_y, 190.0f, seed, UI_BLUE, false, true);
-    menu_draw_button(STAKE_X + STAKE_W / 2.0f, row_y, 150.0f, "Start Run", UI_GREEN, true, true);
+    menu_draw_button(STAKE_X + STAKE_W / 2.0f, row_y, 150.0f, menu_deck_locked() ? "Locked" : "Start Run", UI_GREEN, true, !menu_deck_locked());
 
     static const struct UiPrompt prompts[] = {
         P2(UI_ICON_LEFT, UI_ICON_RIGHT, "Deck"), P2(UI_ICON_UP, UI_ICON_DOWN, "Stake"), P1(UI_ICON_SQUARE, "Seed"),
@@ -920,7 +1042,7 @@ static void menu_draw_seed()
         draw_ui_button(x, y, cell - 4.0f, 28.0f, UI_ORANGE, g_menu.seed_cursor == i);
         graphics_draw_text_center(font_small, label, x + (cell - 4.0f) / 2.0f, y + 14.0f, 1.0f, COLOR_WHITE);
     }
-    menu_draw_caption("Leave it empty for a random seed");
+    menu_draw_caption("All Unlocks and Discoveries disabled. Triangle on New Run: random seed");
 
     static const struct UiPrompt prompts[] = {
         { { UI_ICON_UP, UI_ICON_DOWN, UI_ICON_LEFT, UI_ICON_RIGHT }, "Move" }, P1(UI_ICON_CROSS, "Add"),
@@ -939,7 +1061,6 @@ static void menu_option_value(int row, char *out, size_t size)
         case OPTION_MOTION:     snprintf(out, size, "%s", g_settings.move_cards ? "On" : "Off"); break;
         case OPTION_CONTRAST:   snprintf(out, size, "%s", g_settings.high_contrast ? "On" : "Off"); break;
         case OPTION_OVERCLOCK:  snprintf(out, size, "%s", g_settings.overclock ? "On" : "Off"); break;
-        case OPTION_UNLOCK_ALL: snprintf(out, size, "%s", g_settings.unlock_all ? "On" : "Off"); break;
         case OPTION_STAKE_STICKERS: snprintf(out, size, "%s", g_settings.run_stake_stickers ? "On" : "Off"); break;
         case OPTION_REDUCED_MOTION: snprintf(out, size, "%s", g_settings.reduced_motion ? "On" : "Off"); break;
         default:                out[0] = '\0'; break;
@@ -994,9 +1115,9 @@ static void menu_draw_pause()
     snprintf(line, sizeof(line), "Ante %d   Round %d   $%d   Seed %s", s->ante, s->round, s->wealth, pr_get_seed());
     graphics_draw_text_center(font_small, line, SCREEN_WIDTH / 2.0f, 52.0f, 1.0f, UI_JOKER_GREY);
 
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < PAUSE_ITEM_COUNT; i++)
     {
-        menu_draw_button(SCREEN_WIDTH / 2.0f, 72.0f + i * 33.0f, 150.0f, g_pause_items[i], i == 0 ? UI_BLUE : i == 3 ? UI_RED : UI_ORANGE, g_menu.cursor == i, true);
+        menu_draw_button(SCREEN_WIDTH / 2.0f, 68.0f + i * 29.0f, 150.0f, g_pause_items[i], i == 0 ? UI_BLUE : i == PAUSE_ITEM_COUNT - 1 ? UI_RED : UI_ORANGE, g_menu.cursor == i, true);
     }
     menu_draw_caption("Main Menu saves your progress at the last checkpoint");
 
@@ -1028,6 +1149,7 @@ void menu_draw()
     {
         case MENU_TITLE:
         case MENU_PLAY:     menu_draw_title(); break;
+        case MENU_PROFILE:  menu_draw_profile(); break;
         case MENU_NEW_RUN:  menu_draw_new_run(); break;
         case MENU_CHALLENGES: menu_draw_challenges(); break;
         case MENU_SEED:     menu_draw_seed(); break;

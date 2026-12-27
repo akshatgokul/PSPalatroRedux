@@ -7,6 +7,8 @@
 #include "../src/core/save.h"
 #include "../src/core/stakes.h"
 #include "../src/core/decks.h"
+#include "../src/core/seedrun.h"
+#include "../src/core/jokers.h"
 
 static void test_music(void)
 {
@@ -81,18 +83,26 @@ static void test_seed(void)
     TEST_ASSERT(!flow_seed_valid("TOOLONGSEED"));
     TEST_ASSERT(!flow_seed_valid("lower"));
 
+    seed[0] = '\0';                                 // button_callbacks.lua:970, 1863: a typed 0 is an O
+    TEST_ASSERT(flow_seed_append(seed, 'A') && flow_seed_append(seed, '0'));
+    TEST_ASSERT_STR_EQ(seed, "AO");
+
+    // Random seeds: flow_seed_random is gone, every run uses the game's generator (misc_functions.lua:270)
     char a[FLOW_SEED_MAX + 1], b[FLOW_SEED_MAX + 1], c[FLOW_SEED_MAX + 1];
-    flow_seed_random(12345u, a);
-    flow_seed_random(12345u, b);
-    flow_seed_random(12346u, c);
+    static const uint8_t no_wins[JOKER_TYPE_COUNT];
+    seedrun_random_seed(12345u, 0, no_wins, a);
+    seedrun_random_seed(12345u, 0, no_wins, b);
+    seedrun_random_seed(12346u, 0, no_wins, c);
     TEST_ASSERT_STR_EQ(a, b);                       // same entropy, same seed
     TEST_ASSERT(strcmp(a, c) != 0);
-    TEST_ASSERT(flow_seed_valid(a) && strlen(a) == FLOW_SEED_MAX);
-    for (uint32_t e = 0; e < 200; e++)
+    static char all[10000][FLOW_SEED_MAX + 1];
+    for (uint32_t e = 0; e < 10000; e++)
     {
-        flow_seed_random(e * 2654435761u, a);
-        TEST_ASSERT(flow_seed_valid(a));
+        seedrun_random_seed(e * 2654435761u, 0, no_wins, all[e]);
+        TEST_ASSERT(flow_seed_valid(all[e]) && strlen(all[e]) == FLOW_SEED_MAX && strpbrk(all[e], "0O") == NULL);
     }
+    qsort(all, 10000, sizeof(all[0]), (int (*)(const void *, const void *))strcmp);
+    for (int e = 1; e < 10000; e++) TEST_ASSERT(strcmp(all[e - 1], all[e]) != 0);
 }
 
 static void check_ini(const char *in, const char *key, const char *value, const char *expected)
@@ -124,18 +134,22 @@ static void test_profile(void)
     struct Profile p;
     profile_init(&p);
     TEST_ASSERT_EQ_INT(p.runs, 0);
-    profile_record_run(&p, false, 3, STAKE_WHITE);
+    profile_record_run(&p, false, 3, DECK_RED, STAKE_WHITE);
     TEST_ASSERT_EQ_INT(p.runs, 1);
     TEST_ASSERT_EQ_INT(p.wins, 0);
     TEST_ASSERT_EQ_INT(p.best_ante, 3);
-    TEST_ASSERT_EQ_INT(p.stake_unlocked, STAKE_WHITE);
-    profile_record_run(&p, true, 8, STAKE_WHITE);
+    // misc_functions.lua:1103 set_deck_win: stakes open per deck, no longer for the whole profile
+#define STAKE_LIMIT(p, deck) flow_max_stake((p).all_unlocked, (p).deck_stake_won[deck])
+    TEST_ASSERT_EQ_INT(STAKE_LIMIT(p, DECK_RED), STAKE_WHITE);
+    profile_record_run(&p, true, 8, DECK_RED, STAKE_WHITE);
     TEST_ASSERT_EQ_INT(p.wins, 1);
-    TEST_ASSERT_EQ_INT(p.stake_unlocked, STAKE_RED);
-    profile_record_run(&p, true, 8, STAKE_WHITE);       // replaying a lower stake never lowers the unlock
-    TEST_ASSERT_EQ_INT(p.stake_unlocked, STAKE_RED);
-    profile_record_run(&p, true, 11, STAKE_GOLD);       // top stake: capped
-    TEST_ASSERT_EQ_INT(p.stake_unlocked, STAKE_GOLD);
+    TEST_ASSERT_EQ_INT(STAKE_LIMIT(p, DECK_RED), STAKE_RED);
+    TEST_ASSERT_EQ_INT(STAKE_LIMIT(p, DECK_BLUE), STAKE_WHITE);
+    profile_record_run(&p, true, 8, DECK_RED, STAKE_WHITE);     // replaying a lower stake never lowers the unlock
+    TEST_ASSERT_EQ_INT(STAKE_LIMIT(p, DECK_RED), STAKE_RED);
+    profile_record_run(&p, true, 11, DECK_RED, STAKE_GOLD);     // top stake: capped
+    TEST_ASSERT_EQ_INT(STAKE_LIMIT(p, DECK_RED), STAKE_GOLD);
+    TEST_ASSERT_EQ_INT(STAKE_LIMIT(p, DECK_BLUE), STAKE_WHITE);
     TEST_ASSERT_EQ_INT(p.best_ante, 11);
 
     profile_note_ante(&p, 15);                          // Endless run past an already counted win
@@ -152,7 +166,8 @@ static void test_profile(void)
     TEST_ASSERT_EQ_INT(q.runs, 4);
     TEST_ASSERT_EQ_INT(q.wins, 3);
     TEST_ASSERT_EQ_INT(q.best_ante, 11);
-    TEST_ASSERT_EQ_INT(q.stake_unlocked, STAKE_GOLD);
+    TEST_ASSERT_EQ_INT(STAKE_LIMIT(q, DECK_RED), STAKE_GOLD);
+    TEST_ASSERT_EQ_INT(memcmp(&p, &q, sizeof(p)), 0);   // every field came back
 
     buf[13] ^= 0x40;                                    // payload bit flip -> checksum
     TEST_ASSERT(!profile_deserialize(&q, buf, sizeof(buf)));

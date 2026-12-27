@@ -28,7 +28,7 @@
 #define SAVE_UTILITY_GAME_NAME          "PSPALATRO"
 #define SAVE_UTILITY_FILE_NAME          "SAVE.BIN"
 #define SAVE_UTILITY_KEY                "PSPALATRO_KEY01"
-#define SAVE_UTILITY_MAX_BUF_SIZE       (80u * 1024u)
+#define SAVE_UTILITY_MAX_BUF_SIZE       (SAVEPACK_MAX_RUN_SIZE + 4u * 1024u)
 #define SAVE_UTILITY_ERR_LOAD_NO_DATA   ((int)0x80110307)
 #define SAVE_UTILITY_MAX_IDLE_FRAMES    60
 // Dialog result before the utility writes one: a loop that idles out or never finishes is a failure.
@@ -485,6 +485,7 @@ static bool stale_marker_exists(void)
 static bool legacy_snapshot(void)
 {
     bool ok = true;
+    remove(stale_marker_path());    // a write cut short by a power off must leave native as the current copy
     // Always write the profile (commit_native does too): the marker is only honoured next to a profile.dat.
     ok = profile_save(&g_cached_profile, legacy_profile_path());
     if (g_has_run_cache && g_cached_run != NULL)
@@ -520,10 +521,11 @@ static bool commit_native(const struct Profile *profile, bool has_run, const uin
     }
     if (g_stale)
     {
-        if (remove(stale_marker_path()) == 0 || !stale_marker_exists()) g_stale = false;
-        // P2/P3 legacy files only ever hold a failed-write fallback snapshot; native is current again, so
-        // they must not resurrect after the savedata is deleted in the XMB. (P1's are the user's old saves.)
-        if (!g_stale && g_slot > 0)
+        bool ours = remove(stale_marker_path()) == 0;       // the marker says legacy_snapshot() wrote these files
+        if (ours || !stale_marker_exists()) g_stale = false;
+        // Native is current again, so our snapshot must not resurrect after the savedata is deleted in the XMB.
+        // Without a marker P1's files are the user's old saves and stay.
+        if (!g_stale && (ours || g_slot > 0))
         {
             remove(legacy_profile_path());
             remove(legacy_save_path());
@@ -685,7 +687,7 @@ bool save_utility_save_profile(const struct Profile *profile)
     return legacy_snapshot();
 }
 
-bool save_utility_save_run(const struct GameState *state, const struct Profile *profile)
+static bool save_run(const struct GameState *state, const struct Profile *profile, bool quick)
 {
     if (state == NULL) return false;
     save_utility_ensure_init();
@@ -706,10 +708,22 @@ bool save_utility_save_run(const struct GameState *state, const struct Profile *
         return false;
     }
 
-    bool ok = commit_native(&g_cached_profile, true, run_buf, run_len,
-                            state->ante, state->round, state->wealth);
+    bool ok = !quick && commit_native(&g_cached_profile, true, run_buf, run_len,
+                                      state->ante, state->round, state->wealth);
     cache_take_run(run_buf, run_len);
     return ok || legacy_snapshot();
+}
+
+bool save_utility_save_run(const struct GameState *state, const struct Profile *profile)
+{
+    return save_run(state, profile, false);
+}
+
+// The savedata dialog blocks the game for seconds, too long after every hand: write only the plain files, with
+// the marker that makes them win over native until the next full save.
+bool save_utility_save_run_quick(const struct GameState *state, const struct Profile *profile)
+{
+    return save_run(state, profile, true);
 }
 
 bool save_utility_load_run(struct GameState *state)
@@ -717,7 +731,9 @@ bool save_utility_load_run(struct GameState *state)
     if (state == NULL) return false;
     save_utility_ensure_init();
 
-    if (g_native_active && !g_stale) // stale: the legacy files are newer than the native copy
+    if (g_stale) return g_has_run_cache && save_deserialize(state, g_cached_run, g_cached_run_len);     // native is behind
+
+    if (g_native_active)
     {
         uint8_t *native_buf = NULL;
         size_t native_size = 0;
@@ -784,6 +800,18 @@ void save_utility_delete_run(const struct Profile *profile)
     {
         remove(legacy_save_path());
     }
+}
+
+void save_utility_reset_profile(void)
+{
+    save_utility_ensure_init();
+    cache_set_run(NULL, 0);
+    profile_init(&g_cached_profile);
+    g_has_profile_cache = false;
+    // Old files next to the EBOOT go too: they would be imported again if the savedata were ever missing.
+    remove(legacy_profile_path());
+    remove(legacy_save_path());
+    if (!commit_native(&g_cached_profile, false, NULL, 0, 0, 0, 0)) legacy_snapshot();
 }
 
 bool save_utility_run_save_dialog(const struct GameState *state, const struct Profile *profile)

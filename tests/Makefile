@@ -28,6 +28,7 @@ CORE = ../src/core/rng.c \
        ../src/core/audio_mix.c \
        ../src/core/flow.c \
        ../src/core/profile.c \
+       ../src/core/unlocks.c \
        ../src/core/texcache.c \
        ../src/core/challenges.c
 
@@ -73,7 +74,8 @@ TESTS = test_main.c \
         test_challenge_rules.c \
         test_seedparity.c \
         test_options.c \
-        test_shop.c
+        test_shop.c \
+        test_unlocks.c
 
 tests_run.exe: $(CORE) $(ENGINE) $(TESTS)
 	$(CC) $(CFLAGS) -I../src -o tests_run.exe $(CORE) $(ENGINE) $(TESTS) -lm

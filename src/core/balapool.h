@@ -73,6 +73,8 @@ typedef struct
     bool    rentals_in_shop;            // stake >= 8
     bool    all_eternal;                // challenge modifier
 
+    bool    tutorial_start;             // voucher, tag_small and tag_big are given: bala_start_run draws none
+
     // Blinds and tags.
     int     bosses_used[BBL_COUNT];
     int     boss;                       // BBL_*

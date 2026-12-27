@@ -53,7 +53,7 @@ static void begin_challenge(const char *id, int blind)
     reset();
     int i = 0;
     while (i < CHALLENGE_COUNT && strcmp(g_challenges[i].id, id) != 0) i++;
-    game_new_challenge_run(i, "ABCD1234");
+    game_new_challenge_run_with_seed(i, "ABCD1234");
     g->wealth = 4;
     g->blind = blind == GAME_BLIND_SMALL ? 0 : 2;
     g->current_blinds[g->blind] = g_blind_types[blind];

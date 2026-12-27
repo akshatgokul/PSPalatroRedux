@@ -214,7 +214,7 @@ static struct Card *card_at(struct GameState *state, int index)
 static void write_draws(SaveCursor *c, const struct GameState *state)
 {
     cur_wstr(c, pr_get_seed(), 16);
-    cur_w16(c, (uint16_t)pr_key_count());
+    cur_w32(c, (uint32_t)pr_key_count());
     for (int i = 0; i < pr_key_count(); i++)
     {
         const char *key;
@@ -254,12 +254,12 @@ static void write_draws(SaveCursor *c, const struct GameState *state)
 static bool read_draws(SaveCursor *c)
 {
     char seed[16], key[256];
-    uint16_t count, v16;
-    uint32_t v;
+    uint16_t v16;
+    uint32_t v, count;
     uint8_t small, len;
-    if (!cur_rstr(c, seed, sizeof(seed)) || !cur_r16(c, &count)) return false;
+    if (!cur_rstr(c, seed, sizeof(seed)) || !cur_r32(c, &count)) return false;
     pr_set_seed(seed);
-    for (int i = 0; i < count; i++)
+    for (uint32_t i = 0; i < count; i++)
     {
         double val;
         if (!cur_r8(c, &len)) return false;
@@ -470,6 +470,9 @@ static void write_core(SaveCursor *c, const struct GameState *state)
     cur_w32(c, (uint32_t)state->inflation);
     cur_w32(c, (uint32_t)state->shop.free_rerolls);
     cur_w32(c, (uint32_t)state->shop.current_reroll_cost);
+    // v11
+    cur_w8(c, (uint8_t)state->last_hand_played);
+    cur_w8(c, (uint8_t)MIN(state->max_jokers, 255));
 }
 
 // ---------- extension block ----------
@@ -684,6 +687,7 @@ static void write_ext(SaveCursor *c, const struct GameState *state)
     // d6 byte: bit 0 = D6 tag, bits 1-7 = challenge index + 1 (0 = none; old saves read as no challenge, no version bump)
     int ch = (state->challenge >= 0 && state->challenge < 127) ? state->challenge + 1 : 0;
     cur_w8(c, (uint8_t)((state->shop_d6_active ? 1 : 0) | (ch << 1)));
+    cur_w8(c, (uint8_t)state->resume_pack);
     // the start-of-round checkpoint needs it too: the select-blind Jokers have already changed the round
     if (state->stage == GAME_STAGE_INGAME) write_live_round(c, state);
     else if (state->snapshot_live && state->stage == GAME_STAGE_SHOP) write_live_shop(c, state);
@@ -851,11 +855,20 @@ static bool read_ext(SaveCursor *c, struct GameState *state)
     state->shop_d6_active = (flag & 1) != 0;
     state->challenge = (int)(flag >> 1) - 1;
     if (state->challenge >= CHALLENGE_COUNT) return false;
+    if (!cur_r8(c, &flag)) return false;
+    state->resume_pack = flag;
     state->snapshot_live = live != 0;
-    if (state->stage == GAME_STAGE_INGAME && !(live && state->sub_stage != GAME_SUBSTAGE_INGAME_PICK_HAND)) return read_live_round(c, state);
-    if (!live) return true;
-    if (state->stage == GAME_STAGE_SHOP && state->sub_stage == GAME_SUBSTAGE_SHOP_MAIN) return read_live_shop(c, state);
-    return false;
+    bool shop = live && state->stage == GAME_STAGE_SHOP && state->sub_stage == GAME_SUBSTAGE_SHOP_MAIN;
+    if (state->resume_pack != 0 && !shop) return false;
+    if (shop)
+    {
+        int slot = state->resume_pack - 1;
+        return read_live_shop(c, state) && (slot < 0 || (slot < state->shop.total_boosters && state->shop.boosters[slot].available));
+    }
+    // any save made in a round holds the live round, the start-of-round checkpoint too
+    bool won_or_picking = state->sub_stage == GAME_SUBSTAGE_INGAME_PICK_HAND || state->sub_stage == GAME_SUBSTAGE_INGAME_WON;
+    if (state->stage == GAME_STAGE_INGAME && !(live && !won_or_picking)) return read_live_round(c, state);
+    return !live;
 }
 
 static bool deserialize_checked(struct GameState *state, const uint8_t *buffer, size_t buffer_size);
@@ -1121,6 +1134,11 @@ static bool deserialize_checked(struct GameState *state, const uint8_t *buffer, 
     READ_U32(state->shop.free_rerolls);
     READ_U32(state->shop.current_reroll_cost);
     if (state->inflation < 0 || state->shop.free_rerolls < 0 || state->shop.current_reroll_cost < 0) return false;
+    // v11
+    if (!cur_r8(c, &small) || small >= GAME_POKER_HAND_COUNT) return false;
+    state->last_hand_played = small;
+    if (!cur_r8(c, &small)) return false;
+    state->max_jokers = small;
     if (state->shop.total_items < 0 || state->shop.total_items > MAX_ITEM_TYPES ||
         state->current_blinds[2].type < 0 || state->current_blinds[2].type >= GAME_BLIND_TYPE_COUNT) return false;
     if (state->blind < GAME_BLIND_SMALL || state->blind > 2 ||

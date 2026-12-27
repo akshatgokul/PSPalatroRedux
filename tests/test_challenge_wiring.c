@@ -24,7 +24,7 @@ static void start(int challenge)
     memset(&g_game_state, 0, sizeof(g_game_state));
     event_init();
     automated_event_clear();
-    game_new_challenge_run(challenge, "CHWIRE");
+    game_new_challenge_run(challenge, 1234);
 }
 
 static void t_setup(void)

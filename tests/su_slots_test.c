@@ -297,6 +297,98 @@ static int test_legacy_import_belongs_to_p1(void)
     return 0;
 }
 
+// The save after every hand skips the savedata dialog, is what Continue finds, and is gone once native catches up
+static int test_quick_save(void)
+{
+    fresh_world();
+    game_load_profile();
+    game_new_run(DECK_RED, STAKE_WHITE, "QUICK");
+    int calls = g_dialog_calls;
+    g_game_state.wealth = 123;
+    game_save_progress();
+    TEST_ASSERT_EQ_INT(g_dialog_calls, calls);
+    TEST_ASSERT(exists("native.stale") && exists("save.dat"));
+    save_utility_test_reboot();                             // power off
+    TEST_ASSERT(game_continue_run());
+    TEST_ASSERT_EQ_INT(g_game_state.wealth, 123);
+
+    g_game_state.wealth = 124;
+    game_save_progress();
+    game_delete_save();                                     // the run ends: no copy of it may come back
+    TEST_ASSERT(!exists("native.stale") && !exists("save.dat") && !exists("profile.dat"));
+    save_utility_test_reboot();
+    TEST_ASSERT(!game_has_save());
+
+    game_new_run(DECK_RED, STAKE_WHITE, "QUICKER");
+    game_save_progress();
+    g_fail_writes = true;                                   // the native delete fails too
+    game_delete_save();
+    save_utility_test_reboot();
+    TEST_ASSERT(!game_has_save());
+    return 0;
+}
+
+// T-S1-009: a run too big for the old 60 KiB limit is saved natively, not to the fallback files
+static int test_big_run_is_native(void)
+{
+    fresh_world();
+    game_load_profile();
+    game_new_run(DECK_RED, STAKE_WHITE, "BIGRUN");
+    for (int i = 0; i < 9000; i++)
+    {
+        char key[24];
+        snprintf(key, sizeof(key), "stream_number_%d", i);
+        pseudoseed(key);
+    }
+    int keys = pr_key_count();
+    TEST_ASSERT(game_save_checkpoint());
+    TEST_ASSERT(!exists("native.stale") && !exists("save.dat"));
+    TEST_ASSERT(g_stick[find_dir("0000")].size > 200 * 1024);
+    save_utility_test_reboot();
+    TEST_ASSERT(game_continue_run());
+    TEST_ASSERT_EQ_INT(pr_key_count(), keys);
+    return 0;
+}
+
+// T-S1-096: no copy of a reset profile comes back, and the other profiles stay
+static int test_reset_profile(void)
+{
+    fresh_world();
+    struct Profile a = prof(8, 3, 5), p;
+    TEST_ASSERT(profile_save(&a, "profile.dat"));           // old files next to the EBOOT, already imported once
+    FILE *f = fopen("save.dat", "wb");
+    fputs("old run", f);
+    fclose(f);
+    save_utility_test_reboot();
+    game_load_profile();
+    game_new_run(DECK_RED, STAKE_WHITE, "GONE");
+    TEST_ASSERT(save_utility_set_slot(1));
+    a = prof(2, 1, 4);
+    TEST_ASSERT(save_utility_save_profile(&a));
+    TEST_ASSERT(save_utility_set_slot(0));
+    for (int broken = 0; broken <= 1; broken++)             // also when the savedata cannot be written
+    {
+        game_load_profile();
+        g_fail_writes = broken;
+        game_reset_profile();
+        TEST_ASSERT_EQ_INT(game_get_profile()->wins, 0);
+        TEST_ASSERT(!game_get_profile()->all_unlocked && !game_has_save());
+        TEST_ASSERT_EQ_INT(exists("profile.dat"), broken);  // then the empty profile waits here
+        TEST_ASSERT(!exists("save.dat"));
+        g_fail_writes = false;
+        save_utility_test_reboot();
+        save_utility_load_profile(&p);
+        TEST_ASSERT(p.runs == 0 && p.wins == 0 && !p.all_unlocked && !game_has_save());
+        a = prof(9, 9, 9);
+        TEST_ASSERT(save_utility_save_profile(&a));
+    }
+    TEST_ASSERT(save_utility_set_slot(1));
+    TEST_ASSERT(save_utility_load_profile(&p));
+    TEST_ASSERT_EQ_INT(p.runs, 2);
+    unlocks_set_profile(NULL);
+    return 0;
+}
+
 int main(void)
 {
     char scratch[260];
@@ -305,9 +397,10 @@ int main(void)
     if (_chdir(scratch) != 0) { printf("cannot enter %s\n", scratch); return 2; }
 
     int (*cases[])(void) = { test_slots_are_isolated, test_runs_do_not_leak_between_profiles, test_choice_survives_reboot,
-                             test_slot_info, test_failed_native_write_falls_back_per_slot, test_legacy_import_belongs_to_p1 };
+                             test_slot_info, test_failed_native_write_falls_back_per_slot, test_legacy_import_belongs_to_p1,
+                             test_quick_save, test_big_run_is_native, test_reset_profile };
     const char *names[] = { "slots_are_isolated", "runs_do_not_leak", "choice_survives_reboot", "slot_info",
-                            "native_fail_fallback_per_slot", "legacy_import_belongs_to_p1" };
+                            "native_fail_fallback_per_slot", "legacy_import_belongs_to_p1", "quick_save", "big_run_is_native", "reset_profile" };
     for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
     {
         int before = g_test_failures;

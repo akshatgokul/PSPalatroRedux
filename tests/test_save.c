@@ -4,6 +4,7 @@
 #include <string.h>
 #include "../src/core/save.h"
 #include "../src/core/profile.h"
+#include "../src/core/decks.h"
 #include "../src/core/save_pack.h"
 #include "../src/core/jokers.h"
 #include "../src/core/seedrun.h"
@@ -135,8 +136,10 @@ static void test_live_round_endless_boss(void)
     TEST_ASSERT(b->jokers.jokers[1].eternal && b->jokers.jokers[1].rental);
     TEST_ASSERT_EQ_INT(b->jokers.jokers[1].edition, CARD_EDITION_FOIL);
 
-    // a live flag on a sub-stage that cannot be live is refused
-    a->sub_stage = GAME_SUBSTAGE_INGAME_PICK_HAND + 1;
+    // the cash out can be live (game.lua:3313 saves it), a live flag on a sub-stage that cannot be is refused
+    a->sub_stage = GAME_SUBSTAGE_INGAME_WON;
+    TEST_ASSERT(save_reload(a, b));
+    a->sub_stage = GAME_SUBSTAGE_INGAME_WON_END;
     TEST_ASSERT(!save_reload(a, b));
     a->sub_stage = GAME_SUBSTAGE_INGAME_PICK_HAND;
 }
@@ -307,11 +310,32 @@ static void test_worst_case_size(void)
     for (int i = 0; i < MAX_CONSUMABLES; i++) w.consumables.items[i].type = ITEM_TYPE_TAROT;
     w.active_tag_count = MAX_ACTIVE_TAGS;
     w.pending_tag_pack_count = MAX_PENDING_TAG_PACKS;
+    // T-S1-088, T-S1-009: more random streams than any fixed table held; the game keeps them all (misc_functions.lua:307)
+    pr_set_seed("MANYKEYS");
+    for (int i = 0; i < 9000; i++)
+    {
+        char key[24];
+        snprintf(key, sizeof(key), "stream_number_%d", i);
+        pseudoseed(key);
+    }
+    TEST_ASSERT(!pr_overflowed());
+    TEST_ASSERT_EQ_INT(pr_key_count(), 9000);
+    double next = pseudoseed("stream_number_8999");
+    pr_set_seed("MANYKEYS");
+    pseudoseed("stream_number_8999");
+    TEST_ASSERT(pseudoseed("stream_number_8999") == next);      // the state advances, no draw repeats
+    for (int i = 0; i < 9000; i++)
+    {
+        char key[24];
+        snprintf(key, sizeof(key), "stream_number_%d", i);
+        pseudoseed(key);
+    }
     size_t n = save_serialized_size(&w);
     printf("  worst-case run save: %u bytes (container limit %u)\n", (unsigned)n, (unsigned)SAVEPACK_MAX_RUN_SIZE);
     TEST_ASSERT(n <= SAVEPACK_MAX_RUN_SIZE);
     TEST_ASSERT(save_reload(&w, &g_save_state_c));
     TEST_ASSERT_EQ_INT(g_save_state_c.hand.card_count, MAX_CARDS);
+    TEST_ASSERT_EQ_INT(pr_key_count(), 9000);
 }
 
 int test_save(void)
@@ -673,8 +697,8 @@ int test_save(void)
         // Encode/decode both profile and run payloads (with trailing 64-byte padding)
         struct Profile prof_in, prof_out;
         profile_init(&prof_in);
-        profile_record_run(&prof_in, true, 8, 2);
-        profile_record_run(&prof_in, false, 5, 3);
+        profile_record_run(&prof_in, true, 8, DECK_RED, 2);
+        profile_record_run(&prof_in, false, 5, DECK_RED, 3);
 
         uint8_t prof_buf[PROFILE_FILE_SIZE];
         TEST_ASSERT(profile_serialize(&prof_in, prof_buf, sizeof(prof_buf)));
@@ -708,7 +732,7 @@ int test_save(void)
         TEST_ASSERT_EQ_INT((int)prof_out.runs, 2);
         TEST_ASSERT_EQ_INT((int)prof_out.wins, 1);
         TEST_ASSERT_EQ_INT((int)prof_out.best_ante, 8);
-        TEST_ASSERT_EQ_INT((int)prof_out.stake_unlocked, 3);
+        TEST_ASSERT_EQ_INT((int)prof_out.deck_stake_won[DECK_RED], 3);     // stakes are won per deck now
 
         memset(&g_save_state_b, 0, sizeof(g_save_state_b));
         TEST_ASSERT(save_deserialize(&g_save_state_b, view.run_data, view.run_len));

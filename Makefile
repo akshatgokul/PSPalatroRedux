@@ -45,6 +45,7 @@ OBJS = src/main.o \
        src/core/audio_mix.o \
        src/core/flow.o \
        src/core/profile.o \
+       src/core/unlocks.o \
        src/core/texcache.o \
        src/core/challenges.o \
        src/collab/collab.o \

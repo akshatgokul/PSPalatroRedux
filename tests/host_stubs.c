@@ -43,6 +43,11 @@ bool save_utility_save_run(const struct GameState *state, const struct Profile *
     return save_game_state_to_file(state, SAVE_FILE_NAME);
 }
 
+bool save_utility_save_run_quick(const struct GameState *state, const struct Profile *profile)
+{
+    return save_utility_save_run(state, profile);
+}
+
 bool save_utility_load_run(struct GameState *state)
 {
     return save_load_game_state_from_file(state, SAVE_FILE_NAME);
@@ -63,6 +68,12 @@ void save_utility_delete_run(const struct Profile *profile)
 {
     (void)profile;
     remove(SAVE_FILE_NAME);
+}
+
+void save_utility_reset_profile(void)
+{
+    remove(SAVE_FILE_NAME);
+    remove(PROFILE_FILE_NAME);
 }
 
 bool save_utility_run_save_dialog(const struct GameState *state, const struct Profile *profile)

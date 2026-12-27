@@ -54,9 +54,9 @@ bool flow_snapshot_is_live(int stage);
 // Wrap `value + delta` into [0, count). count <= 0 returns 0.
 int flow_wrap(int value, int delta, int count);
 
-// Highest selectable stake: all of them with Unlock All, otherwise the
-// profile's unlock level (a win at stake N opens N+1). Always within range.
-int flow_max_stake(bool unlock_all, int profile_stake_unlocked);
+// Highest selectable stake: all of them with Unlock All, otherwise one above the deck's best win
+// (Profile.deck_stake_won). Always within range.
+int flow_max_stake(bool unlock_all, int deck_stake_won);
 
 // Run seed text: 1..FLOW_SEED_MAX characters from FLOW_SEED_CHARS.
 #define FLOW_SEED_MAX       8
@@ -64,10 +64,8 @@ int flow_max_stake(bool unlock_all, int profile_stake_unlocked);
 #define FLOW_SEED_CHAR_COUNT 36
 
 bool flow_seed_valid(const char *seed);
-bool flow_seed_append(char *seed, char c);      // false when full or `c` is not in FLOW_SEED_CHARS
+bool flow_seed_append(char *seed, char c);      // 0 becomes O; false when full or `c` is not in FLOW_SEED_CHARS
 void flow_seed_backspace(char *seed);
-// Fills `out` (FLOW_SEED_MAX + 1 bytes) with a seed derived only from `entropy`.
-void flow_seed_random(uint32_t entropy, char *out);
 
 // Rewrites settings.ini text so `key` reads `value`: the existing line is
 // replaced, other lines are kept byte for byte, a missing key is appended.

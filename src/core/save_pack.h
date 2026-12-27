@@ -24,7 +24,8 @@
 #define SAVEPACK_VERSION        1u
 #define SAVEPACK_HEADER_SIZE    24u     // magic(8) + version(4) + flags(4) + profile_len(4) + run_len(4)
 #define SAVEPACK_TRAILER_SIZE   4u      // fnv1a checksum(4)
-#define SAVEPACK_MAX_RUN_SIZE   (76u * 1024u)    // save_utility.c holds it with the profile in one buffer
+// shortcut: a load needs its buffer before the size is known. 1 MiB is over 25000 random streams, a run to Ante 9 has 300.
+#define SAVEPACK_MAX_RUN_SIZE   (1024u * 1024u)
 
 #define SAVEPACK_FLAG_HAS_PROFILE   (1u << 0)
 #define SAVEPACK_FLAG_HAS_RUN       (1u << 1)

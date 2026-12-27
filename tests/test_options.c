@@ -9,6 +9,7 @@
 #define game_draw_loading_text      options_loading_text
 #define game_draw_offscreen_deck_info options_offscreen_deck_info
 #define g_freeze_cards              options_freeze_cards
+#define audio_play_sfx              options_play_sfx
 
 #define GU_NEAREST 0
 #define GU_LINEAR 1
@@ -39,6 +40,14 @@ static struct Text g_texts[256];
 static int g_quad_count, g_text_count, g_bound;
 static unsigned g_pressed;
 static int g_music = 5, g_sfx = 5;
+static int g_tarot_sounds;          // tarot2, the sound of a warning step
+static float g_tarot_pitch;
+void options_play_sfx(enum SfxId id, float pitch)
+{
+    if (id != SFX_TAROT2) return;
+    g_tarot_sounds++;
+    g_tarot_pitch = pitch;
+}
 
 static void clear_log(void) { g_quad_count = g_text_count = 0; }
 
@@ -349,6 +358,274 @@ static void t_reduced_motion(void)
     }
 }
 
+// Rule keys of an old settings.ini change nothing: misc_functions.lua:1868-1880 and get_blind_amount (:919) decide.
+// Targets come from the game itself: start_run on each stake, then get_blind_amount(1..8), through tools/oracle.
+// T-S1-085 and T-S1-014: which seed a run gets, and what Restart keeps of it
+static void t_seed_choice_and_restart(void)
+{
+    TEST_CASE();
+    game_get_profile()->tutorial = PROFILE_TUTORIAL_DONE;
+    profile_unlock_all(game_get_profile());     // Unlock All belongs to the profile now, button_callbacks.lua:336
+    menu_open_new_run_screen(MENU_TITLE);
+    press_menu(INPUT_BUTTON_CROSS);                         // no seed asked for: a random run
+    TEST_ASSERT(!g_game_state.seeded);
+    TEST_ASSERT_EQ_INT(strlen(pr_get_seed()), FLOW_SEED_MAX);
+
+    TEST_CASE();                                            // UI_definitions.lua:6026: the empty box is the seed ""
+    menu_open_new_run_screen(MENU_TITLE);
+    g_menu.deck = DECK_RED;
+    g_menu.stake = 0;
+    press_menu(INPUT_BUTTON_SQUARE);
+    press_menu(INPUT_BUTTON_CIRCLE);
+    press_menu(INPUT_BUTTON_CROSS);
+    TEST_ASSERT(g_game_state.seeded);
+    TEST_ASSERT_STR_EQ(pr_get_seed(), "");
+    // what 1.0.1o itself rolls for start_run{seed = '', deck = Red, stake = 1}
+    TEST_ASSERT_EQ_INT(g_game_state.current_blinds[2].type, GAME_BLIND_GOAD);
+    TEST_ASSERT_EQ_INT(g_game_state.current_ante_voucher, VOUCHER_CRYSTAL_BALL);
+    TEST_ASSERT(g_game_state.blind_tags[0].type == TAG_COUPON && g_game_state.blind_tags[1].type == TAG_RARE);
+
+    TEST_CASE();                                            // Triangle takes the seed back
+    menu_open_new_run_screen(MENU_TITLE);
+    press_menu(INPUT_BUTTON_SQUARE);
+    press_menu(INPUT_BUTTON_CROSS);
+    press_menu(INPUT_BUTTON_CIRCLE);
+    press_menu(INPUT_BUTTON_TRIANGLE);
+    press_menu(INPUT_BUTTON_CROSS);
+    TEST_ASSERT(!g_game_state.seeded);
+
+    TEST_CASE();                                            // controller.lua:897-916, a seeded run
+    game_new_run(DECK_BLUE, 3, "RESTART");
+    g_game_state.ante = 4;
+    g_game_state.wealth = 77;
+    menu_open_pause();
+    press_menu(INPUT_BUTTON_DOWN);
+    press_menu(INPUT_BUTTON_CROSS);
+    menu_update();
+    TEST_ASSERT(!menu_is_active());
+    TEST_ASSERT_STR_EQ(pr_get_seed(), "RESTART");
+    TEST_ASSERT(g_game_state.seeded && g_game_state.selected_deck == DECK_BLUE && g_game_state.selected_stake == 3);
+    TEST_ASSERT(g_game_state.ante == 1 && g_game_state.wealth == 4);
+
+    TEST_CASE();                                            // a random run gets another seed
+    game_new_random_run(DECK_GHOST, 2, 999);
+    char seed[FLOW_SEED_MAX + 1];
+    strcpy(seed, pr_get_seed());
+    game_restart_run(1000);
+    TEST_ASSERT(!g_game_state.seeded && strcmp(seed, pr_get_seed()) != 0);
+    TEST_ASSERT(g_game_state.selected_deck == DECK_GHOST && g_game_state.selected_stake == 2);
+
+    TEST_CASE();                                            // T-S1-086: a challenge is not a seeded run
+    menu_go(MENU_CHALLENGES, 3);
+    press_menu(INPUT_BUTTON_CROSS);
+    TEST_ASSERT(g_game_state.challenge == 3 && !g_game_state.seeded);
+    TEST_ASSERT(strpbrk(pr_get_seed(), "0O") == NULL);
+    game_restart_run(1001);
+    TEST_ASSERT(g_game_state.challenge == 3 && !g_game_state.seeded);
+    game_delete_save();
+    menu_test_close();
+}
+
+static bool drawn(const char *text)
+{
+    for (int i = 0; i < g_text_count; i++) if (strstr(g_texts[i].text, text) != NULL) return true;
+    return false;
+}
+
+static void draw_screen(void)
+{
+    clear_log();
+    menu_draw();
+}
+
+static void new_profile(void)
+{
+    profile_init(game_get_profile());
+    game_get_profile()->tutorial = PROFILE_TUTORIAL_DONE;
+}
+
+// T-S1-091, T-S1-092: decks and stakes open one by one
+static void t_deck_locks(void)
+{
+    struct Profile *p = game_get_profile();
+    static const char *const hints[DECK_TYPE_COUNT][3] = {     // back.lua:36-53 with the text of localization/en-us.lua
+        { NULL }, { "Discover at least", "20", "your collection" }, { "Discover at least", "50", "items from" }, { "Discover at least", "75", "items from" },
+        { "Discover at least", "100", "items from" }, { "Win a run with", "Red Deck", "on any difficulty" }, { "Win a run with", "?????", "on any difficulty" },
+        { "Win a run with", "?????", "on any difficulty" }, { "Win a run with", "?????", "on any difficulty" }, { "Win a run with", "?????", "on any difficulty" },
+        { "Win a run with any", "deck on at least", "Red Stake" }, { "Win a run with any", "deck on at least", "Green Stake" },
+        { "Win a run with any", "deck on at least", "Black Stake" }, { "Win a run with any", "deck on at least", "Blue Stake" },
+        { "Win a run with any", "deck on at least", "Orange Stake" }
+    };
+    TEST_CASE();
+    new_profile();
+    g_settings.deck = g_settings.stake = 0;
+    menu_open_new_run_screen(MENU_TITLE);
+    for (int deck = 0; deck < DECK_TYPE_COUNT; deck++)
+    {
+        TEST_ASSERT_EQ_INT(g_menu.deck, deck);
+        draw_screen();
+        TEST_ASSERT_EQ_INT(drawn("Locked"), deck != DECK_RED);
+        TEST_ASSERT_EQ_INT(drawn("Start Run"), deck == DECK_RED);
+        for (int i = 0; i < 3 && hints[deck][i] != NULL; i++) TEST_ASSERT(drawn(hints[deck][i]));
+        g_game_state.selected_deck = -1;
+        if (deck != DECK_RED)
+        {
+            press_menu(INPUT_BUTTON_CROSS);
+            TEST_ASSERT(g_menu.screen == MENU_NEW_RUN && g_game_state.selected_deck == -1);     // nothing started
+        }
+        press_menu(INPUT_BUTTON_RIGHT);
+    }
+
+    TEST_CASE();                                            // a Red Deck win opens its next stake and the Magic Deck, no more
+    profile_record_run(p, true, 8, DECK_RED, STAKE_WHITE);
+    p->unlocked[BC_B_BLUE / 8] |= 1u << (BC_B_BLUE % 8);
+    g_menu.deck = DECK_RED;
+    for (int i = 0; i < 3; i++) press_menu(INPUT_BUTTON_DOWN);
+    TEST_ASSERT_EQ_INT(g_menu.stake, STAKE_RED);
+    press_menu(INPUT_BUTTON_RIGHT);
+    TEST_ASSERT_EQ_INT(g_menu.deck, DECK_BLUE);
+    TEST_ASSERT_EQ_INT(g_menu.stake, STAKE_WHITE);          // Blue has no win yet
+    press_menu(INPUT_BUTTON_DOWN);
+    TEST_ASSERT_EQ_INT(g_menu.stake, STAKE_WHITE);
+    press_menu(INPUT_BUTTON_CROSS);
+    TEST_ASSERT(g_game_state.selected_deck == DECK_BLUE && g_game_state.selected_stake == STAKE_WHITE);
+}
+
+// T-S1-094
+static void t_challenge_locks(void)
+{
+    TEST_CASE();
+    new_profile();
+    g_game_state.challenge = -1;
+    menu_go(MENU_CHALLENGES, 0);
+    draw_screen();
+    TEST_ASSERT(drawn("different decks") && drawn("(0/5)") && !drawn(g_challenges[0].name));
+    press_menu(INPUT_BUTTON_CROSS);
+    TEST_ASSERT(g_menu.screen == MENU_CHALLENGES && g_game_state.challenge == -1);
+
+    TEST_CASE();
+    for (int deck = 0; deck < 5; deck++) profile_record_run(game_get_profile(), true, 8, deck, STAKE_WHITE);
+    for (int i = 0; i < 6; i++)
+    {
+        menu_go(MENU_CHALLENGES, i);
+        draw_screen();
+        TEST_ASSERT_EQ_INT(drawn(g_challenges[i].name), i < 5);
+        press_menu(INPUT_BUTTON_CROSS);
+        TEST_ASSERT_EQ_INT(g_game_state.challenge, MIN(i, 4));
+    }
+}
+
+// T-S1-095 and T-S1-096, button_callbacks.lua:252-366: a second press does it, moving away takes it back
+static void t_profile_screen(void)
+{
+    struct Profile *p = game_get_profile();
+    for (int item = 0; item <= 1; item++)
+    {
+        TEST_CASE();
+        new_profile();
+        p->wins = 3;
+        game_new_run(DECK_RED, STAKE_WHITE, "KEEP");
+        menu_open_title();
+        press_menu(INPUT_BUTTON_SQUARE);
+        TEST_ASSERT_EQ_INT(g_menu.screen, MENU_PROFILE);
+        if (item == 1) press_menu(INPUT_BUTTON_DOWN);
+        draw_screen();
+        TEST_ASSERT(drawn("Unlock All") && drawn("Reset Profile") && !drawn("WARNING"));
+
+        g_tarot_sounds = 0;
+        press_menu(INPUT_BUTTON_CROSS);
+        TEST_ASSERT(g_tarot_sounds == 1 && g_tarot_pitch == 1.0f);
+        draw_screen();
+        TEST_ASSERT(drawn("WARNING") && drawn("Select again to confirm"));
+        press_menu(INPUT_BUTTON_CROSS);                     // too fast: the button is off for 0.35 s
+        TEST_ASSERT_EQ_INT(g_menu.screen, MENU_PROFILE);
+        for (int i = 0; i < 30; i++) menu_update();
+        TEST_ASSERT(g_tarot_sounds == 2 && g_tarot_pitch == 0.76f);
+
+        press_menu(INPUT_BUTTON_DOWN);                      // away and back: it asks again
+        press_menu(INPUT_BUTTON_UP);
+        draw_screen();
+        TEST_ASSERT(!drawn("WARNING"));
+        press_menu(INPUT_BUTTON_CROSS);
+        TEST_ASSERT(p->wins == 3 && !p->all_unlocked && game_has_save());
+        for (int i = 0; i < 30; i++) menu_update();
+        press_menu(INPUT_BUTTON_CROSS);
+        TEST_ASSERT_EQ_INT(g_menu.screen, MENU_TITLE);
+        TEST_ASSERT_EQ_INT(p->all_unlocked, item == 0);
+        TEST_ASSERT_EQ_INT(p->wins, item == 0 ? 3 : 0);
+        TEST_ASSERT_EQ_INT(game_has_save(), item == 0);
+        TEST_ASSERT_EQ_INT(profile_is_unlocked(p, BC_B_ERRATIC), item == 0);
+        struct Profile stored;
+        TEST_ASSERT_EQ_INT(profile_load(&stored, PROFILE_FILE_NAME) && stored.all_unlocked, item == 0);
+    }
+
+    TEST_CASE();                                            // nothing left to unlock
+    profile_unlock_all(p);
+    menu_go(MENU_PROFILE, 0);
+    press_menu(INPUT_BUTTON_CROSS);
+    draw_screen();
+    TEST_ASSERT(!drawn("WARNING"));
+    menu_open_new_run_screen(MENU_TITLE);
+    for (int i = 0; i < 10; i++) press_menu(INPUT_BUTTON_DOWN);
+    TEST_ASSERT_EQ_INT(g_menu.stake, STAKE_GOLD);
+    unlocks_set_profile(NULL);
+    game_delete_save();
+    remove(PROFILE_FILE_NAME);
+    menu_test_close();
+}
+
+static void t_rule_keys_ignored(void)
+{
+    static const char *const files[] = {
+        "ante_score_scaling = 2\n",       // shipped up to 1.5.0
+        "hand_size = 1\nhands = 9\ndiscards = 9\nwealth = 500\njoker_slots = 50\nconsumable_slots = 9\nshop_item_slots = 6\n"
+        "shop_booster_slots = 9\nante_score_scaling = 3\nspeed = 4\n",
+        NULL,                             // assets/settings.ini
+        ""
+    };
+    static const double targets[3][8] = {
+        { 300, 800, 2000, 5000, 11000, 20000, 35000, 50000 },
+        { 300, 900, 2600, 8000, 20000, 36000, 60000, 100000 },
+        { 300, 1000, 3200, 9000, 25000, 60000, 110000, 200000 }
+    };
+    static const int row[STAKE_COUNT] = { 0, 0, 1, 1, 1, 2, 2, 2 };
+    for (int f = 0; f < 4; f++)
+    {
+        TEST_CASE();
+        char shipped[SETTINGS_BUFFER] = "", path[300];
+        if (files[f] == NULL)
+        {
+            snprintf(path, sizeof(path), "%.*s../assets/settings.ini", (int)(strlen(__FILE__) - strlen("test_options.c")), __FILE__);
+            FILE *ini = fopen(path, "r");
+            TEST_ASSERT(ini != NULL);
+            if (ini != NULL) { shipped[fread(shipped, 1, sizeof(shipped) - 1, ini)] = '\0'; fclose(ini); }
+        }
+        write_ini(files[f] != NULL ? files[f] : shipped);
+        memset(&g_settings, 0, sizeof(g_settings));
+        TEST_ASSERT(game_init_load_file_values());
+        if (f == 1) TEST_ASSERT_EQ_INT(g_settings.speed, 4);       // the keys around them still count
+        for (int stake = 0; stake < STAKE_COUNT; stake++)
+        {
+            g_settings.stake = stake;
+            strcpy(g_settings.seed, "ABCD1234");
+            game_init_logic();
+            TEST_ASSERT_EQ_INT(g_game_state.total_hands, 4);
+            TEST_ASSERT_EQ_INT(g_game_state.total_discards, stake >= STAKE_BLUE ? 3 : 4);      // Red Deck: +1
+            TEST_ASSERT_EQ_INT(g_game_state.wealth, 4);
+            TEST_ASSERT_EQ_INT(game_util_get_hand_size(), 8);
+            TEST_ASSERT_EQ_INT(g_game_state.joker_slots, 5);
+            TEST_ASSERT_EQ_INT(g_game_state.consumable_slots, 2);
+            TEST_ASSERT_EQ_INT(g_game_state.shop.total_items, 2);
+            TEST_ASSERT_EQ_INT(g_game_state.shop.total_boosters, 2);
+            for (int ante = 1; ante <= 8; ante++)
+            {
+                g_game_state.ante = ante;
+                TEST_ASSERT_EQ_DBL(game_get_ante_base_score(), targets[row[stake]][ante - 1], 0.0);
+            }
+        }
+    }
+}
+
 int test_options(void)
 {
     g_test_failures = 0;
@@ -358,6 +635,11 @@ int test_options(void)
     tex_swirl[0][0] = tex_swirl[0][1] = SWIRL_TEX;
 
     t_parse();
+    t_rule_keys_ignored();
+    t_seed_choice_and_restart();
+    t_deck_locks();
+    t_challenge_locks();
+    t_profile_screen();
     t_screen_persists();
     t_screen_layout();
     t_sticker_cells();

@@ -21,7 +21,7 @@ static void start(const char *id)
     memset(&g_game_state, 0, sizeof(g_game_state));
     event_init();
     automated_event_clear();
-    game_new_challenge_run(idx(id), "CHRULE");
+    game_new_challenge_run(idx(id), 1234);
 }
 
 static void t_flipped(void)

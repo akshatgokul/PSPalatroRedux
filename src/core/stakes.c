@@ -65,8 +65,7 @@ void stake_apply_to_run(struct GameState *state)
         state->selected_stake = STAKE_WHITE;
     }
 
-    // settings.ini ante_score_scaling stays a floor so the stake can only raise it
-    state->ante_score_scaling = MAX(state->ante_score_scaling, stake_ante_scaling_tier(state->selected_stake) - 1);
+    state->ante_score_scaling = stake_ante_scaling_tier(state->selected_stake) - 1;     // game.lua:2055, 2058
 
     if (state->selected_stake >= STAKE_BLUE)
     {

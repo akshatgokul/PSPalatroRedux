@@ -15,9 +15,13 @@
 bool save_utility_load_profile(struct Profile *profile);
 bool save_utility_save_profile(const struct Profile *profile);
 bool save_utility_save_run(const struct GameState *state, const struct Profile *profile);
+bool save_utility_save_run_quick(const struct GameState *state, const struct Profile *profile);   // no savedata dialog, see the .c
 bool save_utility_load_run(struct GameState *state);
 bool save_utility_has_run(void);
 void save_utility_delete_run(const struct Profile *profile);
+
+// button_callbacks.lua:252 delete_profile on the active slot: its profile and run are gone from every copy.
+void save_utility_reset_profile(void);
 
 // Profile slots P1..P3 (SAVEPACK_SLOT_COUNT). Every call above acts on the active slot; the choice is
 // remembered across launches. Switching drops the old slot's caches and loads the new slot's profile.

@@ -544,6 +544,8 @@ static void test_mid_shop_same_draws(void)
     g_game_state.pending_tag_pack_count = 1;
     TEST_ASSERT_EQ_INT(game_autosave_on_exit(), FLOW_SNAP_NOW);
 
+    size_t file_n;
+    uint8_t *file = read_file(SAVE_FILE_NAME, &file_n);     // each reroll below saves again
     char plain[4000], resumed[4000];
     uint32_t saved = state_hash();
     upcoming_shops(plain, sizeof(plain));
@@ -551,6 +553,8 @@ static void test_mid_shop_same_draws(void)
     memset(&g_game_state, 0, sizeof(g_game_state));
     memset(&g_seedrun, 0, sizeof(g_seedrun));
     pr_set_seed("OTHER");
+    write_file(SAVE_FILE_NAME, file, file_n);
+    free(file);
     TEST_ASSERT(game_continue_run());
     TEST_ASSERT_EQ_INT(state_hash(), saved);
     TEST_ASSERT_EQ_INT(g_game_state.pending_tag_pack_count, 1);
@@ -569,8 +573,8 @@ static void refix_checksum(uint8_t *b, size_t n)
 static void test_unknown_version_kept(void)
 {
     // 6 and 7 are real old formats: their random state cannot be carried over
-    static const uint32_t versions[] = { 0, 5, 6, 7, 8, 9, SAVE_VERSION + 1, 99, 0xFFFFFFFFu };
-    TEST_ASSERT(save_version_readable(SAVE_VERSION) && !save_version_readable(9) && !save_version_readable(SAVE_VERSION + 1));
+    static const uint32_t versions[] = { 0, 5, 6, 7, 8, 9, 10, SAVE_VERSION + 1, 99, 0xFFFFFFFFu };
+    TEST_ASSERT(save_version_readable(SAVE_VERSION) && !save_version_readable(10) && !save_version_readable(SAVE_VERSION + 1));
     for (size_t k = 0; k < sizeof(versions) / sizeof(versions[0]); k++)
     {
         TEST_CASE();
@@ -589,7 +593,8 @@ static void test_unknown_version_kept(void)
         free(b);
     }
 
-    // corrupt data of a KNOWN version is still dropped, as before
+    // Corrupt data of a known version is kept too. This test used to want it deleted, but the game never deletes a
+    // save it cannot read (button_callbacks.lua:195-211).
     TEST_CASE();
     g_run_no = 500;
     new_run();
@@ -600,8 +605,11 @@ static void test_unknown_version_kept(void)
     write_file(SAVE_FILE_NAME, b, size);
     TEST_ASSERT(!game_continue_run());
     TEST_ASSERT_EQ_INT(save_last_result(), SAVE_RESULT_CORRUPT);
+    TEST_ASSERT_EQ_INT(game_autosave_on_exit(), FLOW_SNAP_NO);      // and nothing is written over it
     size_t n;
-    TEST_ASSERT(read_file(SAVE_FILE_NAME, &n) == NULL);
+    uint8_t *after = read_file(SAVE_FILE_NAME, &n);
+    TEST_ASSERT(after != NULL && n == size && memcmp(after, b, n) == 0);
+    free(after);
     free(b);
 }
 
@@ -682,10 +690,10 @@ static void test_fuzz_and_ext_validation(void)
     uint8_t *c = malloc(m);
     TEST_ASSERT(save_serialize(&g_game_state, c, m));
     TEST_ASSERT(save_deserialize(&scratch, c, m));
-    c[m - 4 - 3] = 1;                                 // ext byte 0 = live
+    c[m - 4 - 4] = 1;                                 // ext byte 0 = live (packs, challenge and resumed pack follow)
     refix_checksum(c, m);
     TEST_ASSERT(!save_deserialize(&scratch, c, m));
-    c[m - 4 - 3] = 2;
+    c[m - 4 - 4] = 2;
     refix_checksum(c, m);
     TEST_ASSERT(!save_deserialize(&scratch, c, m));
     free(c);
@@ -817,6 +825,8 @@ static void test_mid_round_same_rolls(void)
     TEST_ASSERT(pr_key_count() > 8);
     TEST_ASSERT_EQ_INT(game_autosave_on_exit(), FLOW_SNAP_NOW);
 
+    size_t file_n;
+    uint8_t *file = read_file(SAVE_FILE_NAME, &file_n);     // each hand below saves again
     int plain[8], resumed[8];
     uint32_t saved = state_hash();
     rest_of_round(plain);
@@ -825,6 +835,8 @@ static void test_mid_round_same_rolls(void)
     memset(&g_game_state, 0, sizeof(g_game_state));
     memset(&g_seedrun, 0, sizeof(g_seedrun));
     pr_set_seed("OTHER");
+    write_file(SAVE_FILE_NAME, file, file_n);
+    free(file);
     TEST_ASSERT(game_continue_run());
     TEST_ASSERT_EQ_INT(state_hash(), saved);
     TEST_ASSERT_EQ_INT(g_game_state.tarots_used, 3);
@@ -881,9 +893,295 @@ static void test_bot_smoke(void)
            actions, DECK_TYPE_COUNT, STAKE_COUNT, used, runs);
 }
 
+// ---------- the game's own save points: power off right after the action, then Continue ----------
+
+static void power_off(void)
+{
+    memset(&g_game_state, 0, sizeof(g_game_state));
+    memset(&g_seedrun, 0, sizeof(g_seedrun));
+    pr_set_seed("OTHER");
+}
+
+static void start_round(int run_no)
+{
+    g_lcg = 31; g_run_no = run_no; g_stake = 0;
+    new_run();
+    automated_event_push(AUTOMATED_EVENT_SELECT_BLIND, 0);
+    settle();
+    TEST_ASSERT_EQ_INT(g_game_state.sub_stage, GAME_SUBSTAGE_INGAME_PICK_HAND);
+}
+
+static void to_shop(int run_no)
+{
+    start_round(run_no);
+    game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_WON);
+    game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
+    settle();
+    g_game_state.wealth = 1000;
+}
+
+// T-S1-005, game.lua:3060-3067: saved after every draw
+static void test_saved_after_each_hand(void)
+{
+    TEST_CASE();
+    start_round(700);
+    g_game_state.score = -1e30;
+    play_or_discard(5, true);
+    play_or_discard(3, false);
+    uint32_t h = state_hash();
+    power_off();
+    TEST_ASSERT(game_continue_run());
+    TEST_ASSERT_EQ_INT(state_hash(), h);
+    TEST_ASSERT_EQ_INT(g_game_state.hands_played_in_round, 1);
+    TEST_ASSERT_EQ_INT(g_game_state.discards_used_in_round, 1);
+}
+
+// T-S1-005, game.lua:3306-3315: a beaten blind stays beaten, and the cash out pays the same
+static void test_cash_out_resumed(void)
+{
+    TEST_CASE();
+    start_round(701);
+    g_game_state.score = 1e6;
+    play_or_discard(1, true);
+    TEST_ASSERT_EQ_INT(g_game_state.sub_stage, GAME_SUBSTAGE_INGAME_WON);
+    int pay = g_game_state.cash_out_value;
+    uint32_t h = state_hash();
+    TEST_ASSERT(pay > 0);
+    power_off();
+    TEST_ASSERT(game_continue_run());
+    settle();
+    TEST_ASSERT_EQ_INT(g_game_state.sub_stage, GAME_SUBSTAGE_INGAME_WON);
+    TEST_ASSERT_EQ_INT(g_game_state.input_focused_zone, INPUT_FOCUSED_ZONE_CASH_OUT_PANEL);
+    TEST_ASSERT_EQ_INT(g_game_state.cash_out_value, pay);
+    TEST_ASSERT_EQ_INT(state_hash(), h);
+}
+
+// T-S1-004, state_events.lua:156-167: the run is still there after a win, and wins only once
+static void test_win_keeps_the_run(void)
+{
+    TEST_CASE();
+    start_round(702);
+    g_game_state.seeded = false;        // state_events.lua:2: a typed seed counts no win
+    g_game_state.ante = 8;
+    g_game_state.blind = GAME_BLIND_LARGE + 1;
+    uint32_t wins = game_get_profile()->wins;
+    game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_WON_END);
+    TEST_ASSERT_EQ_INT(game_get_profile()->wins, wins + 1);
+    TEST_ASSERT_EQ_INT(g_game_state.sub_stage, GAME_SUBSTAGE_INGAME_WON_END);
+    TEST_ASSERT(!g_game_state.endless && game_has_save());
+    power_off();
+    TEST_ASSERT(game_continue_run());
+    settle();
+    TEST_ASSERT_EQ_INT(g_game_state.sub_stage, GAME_SUBSTAGE_INGAME_WON);
+    TEST_ASSERT_EQ_INT(g_game_state.ante, 8);
+    TEST_ASSERT(g_game_state.endless);
+    TEST_ASSERT_EQ_INT(game_get_profile()->wins, wins + 1);
+
+    game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_LOST_END);     // a lost run is gone
+    TEST_ASSERT(!game_has_save());
+}
+
+// T-S1-006, game.lua:3171 and button_callbacks.lua:2909: the stock is saved when it is rolled and after each reroll
+static void test_shop_stock_saved(void)
+{
+    TEST_CASE();
+    to_shop(703);
+    g_game_state.wealth = 40;
+    game_go_to_stage(GAME_STAGE_BLINDS, GAME_SUBSTAGE_BLINDS_DEFAULT);
+    game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
+    settle();
+    uint32_t h = state_hash();
+    power_off();
+    TEST_ASSERT(game_continue_run());
+    TEST_ASSERT_EQ_INT(state_hash(), h);
+
+    game_shop_reroll();
+    settle();
+    h = state_hash();
+    power_off();
+    TEST_ASSERT(game_continue_run());
+    TEST_ASSERT_EQ_INT(state_hash(), h);
+    TEST_ASSERT_EQ_INT(g_game_state.shop.rerolls, 1);
+}
+
+// T-S1-008, button_callbacks.lua:2171-2176: an opened pack is opened again, paid once, with the same cards
+static void test_open_pack_resumed(void)
+{
+    TEST_CASE();
+    to_shop(704);
+    int slot = 1;
+    g_game_state.highlighted_item = slot;
+    g_game_state.input_focused_zone = INPUT_FOCUSED_ZONE_SHOP_BOOSTERS;
+    TEST_ASSERT(game_buy_booster());
+    settle();
+    TEST_ASSERT(g_game_state.sub_stage != GAME_SUBSTAGE_SHOP_MAIN);
+    uint32_t h = state_hash();
+    power_off();
+    TEST_ASSERT(game_continue_run());
+    settle();
+    TEST_ASSERT_EQ_INT(state_hash(), h);
+    TEST_ASSERT_EQ_INT(g_game_state.resume_pack, 0);
+
+    game_finish_booster_pack();                 // button_callbacks.lua:2623: closed, so it is not opened again
+    settle();
+    TEST_ASSERT(!g_game_state.shop.boosters[slot].available);
+    h = state_hash();
+    power_off();
+    TEST_ASSERT(game_continue_run());
+    settle();
+    TEST_ASSERT_EQ_INT(g_game_state.sub_stage, GAME_SUBSTAGE_SHOP_MAIN);
+    TEST_ASSERT_EQ_INT(state_hash(), h);
+}
+
+// T-S1-007: a skip is saved with its pack still to be opened, and so is a boss reroll
+static void test_skip_and_boss_reroll_saved(void)
+{
+    TEST_CASE();
+    g_lcg = 31; g_run_no = 705; g_stake = 0;
+    new_run();
+    g_game_state.blind_tags[0].type = TAG_CHARM;
+    game_skip_blind();
+    settle();
+    TEST_ASSERT(g_game_state.in_tag_pack);
+    uint32_t h = state_hash();
+    power_off();
+    TEST_ASSERT(game_continue_run());
+    settle();
+    TEST_ASSERT_EQ_INT(g_game_state.skips, 1);
+    TEST_ASSERT(g_game_state.in_tag_pack);
+    TEST_ASSERT_EQ_INT(state_hash(), h);
+    game_finish_booster_pack();
+    settle();
+    power_off();
+    TEST_ASSERT(game_continue_run());
+    settle();
+    TEST_ASSERT(!g_game_state.in_tag_pack);
+    TEST_ASSERT_EQ_INT(g_game_state.stage, GAME_STAGE_BLINDS);
+    TEST_ASSERT_EQ_INT(g_game_state.blind, GAME_BLIND_LARGE);
+
+    g_game_state.vouchers_owned[VOUCHER_DIRECTORS_CUT] = true;
+    g_game_state.wealth = 100;
+    game_reroll_boss_blind();
+    settle();
+    int boss = g_game_state.current_blinds[2].type, wealth = g_game_state.wealth;
+    TEST_ASSERT_EQ_INT(wealth, 90);
+    power_off();
+    TEST_ASSERT(game_continue_run());
+    TEST_ASSERT_EQ_INT(g_game_state.current_blinds[2].type, boss);
+    TEST_ASSERT_EQ_INT(g_game_state.wealth, wealth);
+}
+
+// T-S1-003: G.GAME.last_hand_played is part of the run: a Blue Seal held at the end of the round after a reload
+static void test_last_hand_saved(void)
+{
+    TEST_CASE();
+    start_round(706);
+    TEST_ASSERT_EQ_INT(g_game_state.last_hand_played, GAME_POKER_HAND_NONE);
+    g_game_state.score = -1e30;
+    play_or_discard(1, true);
+    TEST_ASSERT_EQ_INT(g_game_state.last_hand_played, GAME_POKER_HAND_HIGH_CARD);
+    power_off();
+    TEST_ASSERT(game_continue_run());
+    TEST_ASSERT_EQ_INT(g_game_state.last_hand_played, GAME_POKER_HAND_HIGH_CARD);
+    g_game_state.hand.cards[0]->seal = CARD_SEAL_BLUE;
+    g_game_state.score = 1e6;
+    automated_event_set(AUTOMATED_EVENT_SCORE, 14 /* round only */, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+    settle();
+    TEST_ASSERT_EQ_INT(g_game_state.consumables.item_count, 1);
+    TEST_ASSERT_EQ_INT(g_game_state.consumables.items[0].type, ITEM_TYPE_PLANET);
+    TEST_ASSERT_EQ_INT(g_game_state.consumables.items[0].planet.type, PLANET_TYPE_PLUTO);
+
+    game_init_logic();                          // a new run starts without one
+    TEST_ASSERT_EQ_INT(g_game_state.last_hand_played, GAME_POKER_HAND_NONE);
+}
+
+// T-S1-013, game.lua:3056: no card in hand or deck ends the round, with hands left; Mr. Bones may still save it
+static void test_no_cards_left(void)
+{
+    for (int bones = 0; bones < 2; bones++)
+    {
+        TEST_CASE();
+        start_round(707);
+        struct Joker j;
+        memset(&j, 0, sizeof(j));
+        j.type = JOKER_TYPE_MR_BONES;
+        if (bones) game_add_joker(&j);
+        g_game_state.current_deck.card_count = 0;
+        g_game_state.hand.card_count = 5;
+        g_game_state.score = 0;
+        g_game_state.blind_state.chip_target_mult *= 1000;      // out of reach
+        if (bones) g_game_state.score = game_get_current_blind_score() / 2;
+        play_or_discard(5, true);
+        TEST_ASSERT(g_game_state.current_hands > 0);
+        TEST_ASSERT_EQ_INT(g_game_state.sub_stage, bones ? GAME_SUBSTAGE_INGAME_WON : GAME_SUBSTAGE_INGAME_LOST_END);
+        TEST_ASSERT_EQ_INT(g_game_state.jokers.joker_count, 0);
+    }
+    TEST_CASE();                                // the last cards discarded
+    start_round(708);
+    g_game_state.current_deck.card_count = 0;
+    g_game_state.hand.card_count = 3;
+    play_or_discard(3, false);
+    TEST_ASSERT_EQ_INT(g_game_state.sub_stage, GAME_SUBSTAGE_INGAME_LOST_END);
+}
+
+// T-S1-012, state_events.lua:355: hand size 0 with no card held loses, Mr. Bones or not
+static void test_hand_size_zero(void)
+{
+    TEST_CASE();
+    start_round(709);
+    struct Joker j;
+    memset(&j, 0, sizeof(j));
+    j.type = JOKER_TYPE_MR_BONES;
+    game_add_joker(&j);
+    g_game_state.score = game_get_current_blind_score() * 0.9;
+    g_game_state.blind_state.chip_target_mult *= 1000;
+    g_game_state.score = game_get_current_blind_score() / 2;
+    g_game_state.run_hand_size_modifier = -20;
+    TEST_ASSERT_EQ_INT(game_util_get_hand_size(), 0);
+    g_game_state.hand.card_count = 2;
+    play_or_discard(2, true);
+    TEST_ASSERT_EQ_INT(g_game_state.sub_stage, GAME_SUBSTAGE_INGAME_LOST_END);
+    TEST_ASSERT_EQ_INT(g_game_state.jokers.joker_count, 1);
+
+    TEST_CASE();                                // game.lua:2543: The Hanged Man took the whole hand, a new one is dealt
+    start_round(711);
+    g_game_state.hand.card_count = 1;
+    g_game_state.hand.cards[0]->selected = true;
+    refresh_selection();
+    memset(&g_game_state.consumables, 0, sizeof(g_game_state.consumables));
+    g_game_state.consumables.item_count = 1;
+    g_game_state.consumables.items[0].type = ITEM_TYPE_TAROT;
+    g_game_state.consumables.items[0].tarot.type = TAROT_TYPE_HANGED_MAN;
+    g_game_state.highlighted_item = 0;
+    g_game_state.input_focused_zone = INPUT_FOCUSED_ZONE_CONSUMABLES;
+    TEST_ASSERT(game_use_consumable());
+    settle();
+    TEST_ASSERT_EQ_INT(g_game_state.sub_stage, GAME_SUBSTAGE_INGAME_PICK_HAND);
+    TEST_ASSERT_EQ_INT(g_game_state.hand.card_count, 8);
+
+    TEST_CASE();                                // a pack opens with no hand to deal
+    to_shop(710);
+    g_game_state.run_hand_size_modifier = -20;
+    g_game_state.shop.boosters[0].booster.type = BOOSTER_PACK_TYPE_ARCANA;
+    g_game_state.highlighted_item = 0;
+    TEST_ASSERT(game_buy_booster());
+    settle();
+    TEST_ASSERT_EQ_INT(g_game_state.sub_stage, GAME_SUBSTAGE_SHOP_BOOSTER_HAND);
+    TEST_ASSERT_EQ_INT(g_game_state.hand.card_count, 0);
+}
+
 int test_persist(void)
 {
     g_test_failures = 0;
+    test_saved_after_each_hand();
+    test_cash_out_resumed();
+    test_win_keeps_the_run();
+    test_shop_stock_saved();
+    test_open_pack_resumed();
+    test_skip_and_boss_reroll_saved();
+    test_last_hand_saved();
+    test_no_cards_left();
+    test_hand_size_zero();
     test_replay_equivalence();
     test_mid_round_same_rolls();
     test_bot_smoke();

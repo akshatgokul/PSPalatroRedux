@@ -802,8 +802,11 @@ void bala_start_run(BalaState *st, const char *seed)
     const BalaBack *b = &bala_backs[st->back];
     pr_set_seed(seed);
     st->boss = bala_get_new_boss(st);
-    st->voucher = bala_get_next_voucher_key(st, false);
-    bala_next_blind_tags(st);
+    if (!st->tutorial_start)
+    {
+        st->voucher = bala_get_next_voucher_key(st, false);
+        bala_next_blind_tags(st);
+    }
     build_deck(st);
     bala_shuffle_deck(st, "shuffle");
     reset_round_cards(st);

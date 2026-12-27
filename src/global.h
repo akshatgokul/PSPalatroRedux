@@ -36,6 +36,7 @@
 #include "core/flow.h"
 #include "core/seedrun.h"
 #include "core/profile.h"
+#include "core/unlocks.h"
 #include "save_utility.h"
 #include "audio.h"
 #include "menu.h"
@@ -257,12 +258,16 @@ struct Profile *game_get_profile();
 void game_load_profile();
 int game_get_profile_slot();            // active profile slot 0..2 (P1..P3)
 bool game_switch_profile(int slot);     // false if the slot is already active (or invalid)
-void game_new_run(int deck, int stake, const char *seed);
+void game_reset_profile();
+void game_new_run(int deck, int stake, const char *seed);      // a seeded run; "" is a seed like any other
 void game_new_random_run(int deck, int stake, uint32_t entropy);   // random seed; Gold Stake re-rolls it per generate_starting_seed
-void game_new_challenge_run(int challenge, const char *seed);   // challenge = index into g_challenges; seed as game_new_run
+void game_new_challenge_run_with_seed(int challenge, const char *seed);
+void game_new_challenge_run(int challenge, uint32_t entropy);   // challenge = index into g_challenges; random seed
+void game_restart_run(uint32_t entropy);    // same deck, stake and challenge; a seeded run keeps its seed
 bool game_continue_run();
 bool game_has_save();
 bool game_save_checkpoint();
+void game_save_progress();              // where the game calls save_run() between two checkpoints
 void game_delete_save();
 void game_set_run_active(bool active);
 int game_autosave_on_exit();     // enum FlowSnapshot: NOW = written, WAIT = retry later, NO = not at a stable stage

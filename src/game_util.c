@@ -534,7 +534,7 @@ int game_util_get_shop_booster_buy_price(int index)
 {
     if (index < 0 || index >= g_game_state.shop.total_boosters) return 0;
     if (g_game_state.shop.boosters[index].free_override) return 0;
-    return game_util_get_booster_price(&g_game_state.shop.boosters[index].booster);
+    return game_util_get_booster_price(&g_game_state.shop.boosters[index].booster) + unlocks_tutorial_booster_fee(&g_game_state, pr_get_seed());
 }
 
 struct DrawObject *game_util_get_consumable_draw(struct ConsumableItem *item)
@@ -1124,7 +1124,7 @@ int game_util_get_hand_size()
     hand_size -= challenge_hand_size_penalty(challenge_active(), g_game_state.wealth);   // Luxury Tax
     if (g_game_state.blind_state.manacle_active) hand_size -= 1;
 
-    return MAX(1, hand_size);
+    return MAX(0, hand_size);       // cardarea.lua:99
 }
 
 int game_util_get_shop_joker_edition()

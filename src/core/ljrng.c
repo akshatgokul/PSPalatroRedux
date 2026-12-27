@@ -77,17 +77,17 @@ void lj_prng_get(uint64_t out[4])
 
 // ---- Balatro pseudorandom layer -----------------------------------------
 
-// Lua's key table is unbounded. An endless run that rerolls and opens every pack uses about
-// 32 new keys per ante, so this holds far more than 100 antes. PR_KEY_BYTES counts the NULs.
-#define PR_MAX_KEYS  8192
-#define PR_KEY_BYTES (PR_MAX_KEYS * 24)
-#define PR_SLOTS     (PR_MAX_KEYS * 2)          // power of two
+// Lua's key table is unbounded, so this one doubles when it is full. A run to Ante 9 uses about 300 keys.
+#define PR_FIRST_KEYS 1024                      // power of two
+// shortcut: 65536 keys take about 3 MB of the PSP's memory, over 1500 antes that reroll and open every pack
+#define PR_LAST_KEYS  65536
 
-static double   g_vals[PR_MAX_KEYS];            // in creation order, like g_key_at
-static uint32_t g_key_at[PR_MAX_KEYS];          // offset of the key in g_key_text
-static char     g_key_text[PR_KEY_BYTES];
-static uint16_t g_slots[PR_SLOTS];              // open addressing: key index + 1, 0 = free
-static uint32_t g_text_used;
+static double   *g_vals;                        // in creation order, like g_key_at
+static uint32_t *g_key_at;                      // offset of the key in g_key_text
+static char     *g_key_text;
+static uint32_t *g_slots;                       // open addressing: key index + 1, 0 = free
+static uint32_t g_max_keys;                     // twice as many slots
+static uint32_t g_text_size, g_text_used;
 static int g_nkeys;
 static bool g_overflowed;
 static char g_seed[32];
@@ -118,6 +118,36 @@ static double pseudohash2(const char *a, const char *b)
 
 double pseudohash(const char *str) { return pseudohash2(str, ""); }
 
+static uint32_t find_slot(const char *key);
+
+static bool grow_keys(void)
+{
+    uint32_t max = g_max_keys > 0 ? g_max_keys * 2 : PR_FIRST_KEYS;
+    if (max > PR_LAST_KEYS) return false;
+    void *p;
+    if ((p = realloc(g_vals, max * sizeof(*g_vals))) == NULL) return false;
+    g_vals = p;
+    if ((p = realloc(g_key_at, max * sizeof(*g_key_at))) == NULL) return false;
+    g_key_at = p;
+    if ((p = calloc(max * 2, sizeof(*g_slots))) == NULL) return false;
+    free(g_slots);
+    g_slots = p;
+    g_max_keys = max;
+    for (int i = 0; i < g_nkeys; i++) g_slots[find_slot(&g_key_text[g_key_at[i]])] = i + 1;
+    return true;
+}
+
+static bool grow_text(size_t need)
+{
+    uint32_t size = g_text_size > 0 ? g_text_size * 2 : PR_FIRST_KEYS * 24;
+    while (size - g_text_used < need) size *= 2;
+    void *p = realloc(g_key_text, size);
+    if (p == NULL) return false;
+    g_key_text = p;
+    g_text_size = size;
+    return true;
+}
+
 void pr_set_seed(const char *seed)
 {
     strncpy(g_seed, seed, sizeof(g_seed) - 1);
@@ -125,7 +155,7 @@ void pr_set_seed(const char *seed)
     g_nkeys = 0;
     g_text_used = 0;
     g_overflowed = false;
-    memset(g_slots, 0, sizeof(g_slots));
+    if (g_max_keys > 0) memset(g_slots, 0, g_max_keys * 2 * sizeof(*g_slots));
     g_hashed_seed = pseudohash(g_seed);
 }
 
@@ -136,10 +166,11 @@ bool pr_overflowed(void) { return g_overflowed; }
 // The slot holding key, or the free slot where it belongs. Half the slots are always free.
 static uint32_t find_slot(const char *key)
 {
+    if (g_max_keys == 0) grow_keys();           // first use
     uint32_t h = 2166136261u;                   // FNV-1a
     for (const char *p = key; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
-    h &= PR_SLOTS - 1;
-    while (g_slots[h] && strcmp(&g_key_text[g_key_at[g_slots[h] - 1]], key) != 0) h = (h + 1) & (PR_SLOTS - 1);
+    h &= g_max_keys * 2 - 1;
+    while (g_slots[h] && strcmp(&g_key_text[g_key_at[g_slots[h] - 1]], key) != 0) h = (h + 1) & (g_max_keys * 2 - 1);
     return h;
 }
 
@@ -149,11 +180,12 @@ void pr_key_set(const char *key, double val)
     if (!g_slots[slot])
     {
         size_t size = strlen(key) + 1;
-        if (g_nkeys >= PR_MAX_KEYS || size > PR_KEY_BYTES - g_text_used)
+        if (((uint32_t)g_nkeys >= g_max_keys && !grow_keys()) || (size > g_text_size - g_text_used && !grow_text(size)))
         {
-            g_overflowed = true;
+            g_overflowed = true;        // PR_LAST_KEYS or out of memory
             return;
         }
+        slot = find_slot(key);          // the table may have grown
         memcpy(&g_key_text[g_text_used], key, size);
         g_key_at[g_nkeys] = g_text_used;
         g_text_used += size;

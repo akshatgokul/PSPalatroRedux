@@ -73,10 +73,10 @@ int flow_wrap(int value, int delta, int count)
     return v < 0 ? v + count : v;
 }
 
-int flow_max_stake(bool unlock_all, int profile_stake_unlocked)
+int flow_max_stake(bool unlock_all, int deck_stake_won)
 {
     if (unlock_all) return STAKE_COUNT - 1;
-    return CLAMP(profile_stake_unlocked, 0, STAKE_COUNT - 1);
+    return CLAMP(deck_stake_won, 0, STAKE_COUNT - 1);
 }
 
 bool flow_seed_valid(const char *seed)
@@ -93,6 +93,7 @@ bool flow_seed_valid(const char *seed)
 bool flow_seed_append(char *seed, char c)
 {
     size_t len = strlen(seed);
+    if (c == '0') c = 'O';          // button_callbacks.lua:970
     if (len >= FLOW_SEED_MAX || !memchr(FLOW_SEED_CHARS, c, FLOW_SEED_CHAR_COUNT)) return false;
     seed[len] = c;
     seed[len + 1] = '\0';
@@ -103,18 +104,6 @@ void flow_seed_backspace(char *seed)
 {
     size_t len = strlen(seed);
     if (len > 0) seed[len - 1] = '\0';
-}
-
-void flow_seed_random(uint32_t entropy, char *out)
-{
-    static const char RANDOM_CHARS[] = "123456789ABCDEFGHIJKLMNPQRSTUVWXYZ";    // random_string: no 0 and no O
-    uint32_t x = entropy;
-    for (int i = 0; i < FLOW_SEED_MAX; i++)
-    {
-        x = x * 1664525u + 1013904223u;
-        out[i] = RANDOM_CHARS[(x >> 16) % (sizeof(RANDOM_CHARS) - 1)];
-    }
-    out[FLOW_SEED_MAX] = '\0';
 }
 
 // Length of the key at the start of a settings line (up to space, tab or '='), 0 for blank/comment lines.

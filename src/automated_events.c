@@ -171,9 +171,8 @@ static void draw_for_hand_size(int growth)
     event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_HAND, 0, 0, 0, 10);
 }
 
-// Per hand: what evaluate_play reads before any of its queued payouts land (Vagabond), and G.GAME.last_hand_played (Blue Seal)
+// Per hand: what evaluate_play reads before any of its queued payouts land (Vagabond),
 static int s_wealth_at_hand;
-static int s_last_hand_played = GAME_POKER_HAND_NONE;
 static bool s_saved_by_bones;       // the round just ended
 
 // The card Raised Fist adds (1.0.1o card.lua:3320): the last of the lowest ranks held, Stone cards aside
@@ -556,6 +555,7 @@ static void hook_discard_effects(struct Card *const cards[], int count)
 // Campfire grows for every Joker or consumable sold
 static void notify_card_sold(void)
 {
+    unlocks_count(&g_game_state, PROFILE_CARDS_SOLD, 1);
     for (int i = 0; i < g_game_state.jokers.joker_count; i++)
     {
         if (joker_on_card_sold(&g_game_state.jokers.jokers[i]))
@@ -598,10 +598,10 @@ bool automated_event_score()
     {
         if (AUTO_EVENT_VAL(SCORE_PARAM_ROUND_ONLY) != 0)
         {
-            // selling a Joker beat the blind: no hand, only the end of the round
+            // selling a Joker beat the blind, or no cards are left: no hand, only the end of the round
             AUTO_EVENT_SET_VAL(SCORE_PARAM_MR_BONES_SAVED, 0)
             AUTO_EVENT_SET_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER, 0)
-            AUTO_EVENT_GO_TO_STAGE(SCORE_END_ROUND_JOKERS)
+            AUTO_EVENT_GO_TO_STAGE(SCORE_ROUND_OVER)
         }
 
         g_current_speedup = powf(SPEEDUP_STEP, (float)(g_settings.speed - 1));
@@ -612,6 +612,7 @@ bool automated_event_score()
         AUTO_EVENT_SET_VAL(SCORE_PARAM_MR_BONES_SAVED, 0)
 
         game_move_selected_cards_to_played_cards();
+        unlocks_hand_played(&g_game_state, game_util_has_joker_type(JOKER_TYPE_SMEARED_JOKER), game_util_has_joker_type(JOKER_TYPE_PAREIDOLIA));
 
         for (int i = 0; i < g_game_state.jokers.joker_count; i++)
         {
@@ -624,6 +625,7 @@ bool automated_event_score()
         int hook_count = blind_on_press_play(&g_game_state, hook_discarded);
         if (hook_count > 0)
         {
+            unlocks_discarded(&g_game_state, hook_discarded, hook_count, false);
             hook_discard_effects(hook_discarded, hook_count);
         }
 
@@ -644,7 +646,7 @@ bool automated_event_score()
         if (g_game_state.current_poker_hand == GAME_POKER_HAND_FLUSH_HOUSE) g_game_state.flush_house_enabled = true;
         game_increment_played_poker_hand(g_game_state.current_poker_hand);
 
-        s_last_hand_played = g_game_state.current_poker_hand;
+        g_game_state.last_hand_played = g_game_state.current_poker_hand;
 
         // Boss blind debuff_hand (The Psychic, The Eye, The Mouth, The Arm, The Ox)
         bool hand_debuffed = blind_debuff_hand(&g_game_state,
@@ -1979,7 +1981,8 @@ bool automated_event_score()
         if (held_card->seal == CARD_SEAL_BLUE &&
             game_util_has_room_in_consumables())
         {
-            add_consumable(ITEM_TYPE_PLANET, game_util_get_planet_type_of_poker_hand(s_last_hand_played));
+            int planet = game_util_get_planet_type_of_poker_hand(g_game_state.last_hand_played);
+            if (planet >= 0) add_consumable(ITEM_TYPE_PLANET, planet);      // card.lua:1047: no hand played yet, no Planet
             event_add_shake_item(&(g_game_state.hand.cards[g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER]]->draw), VARIABLE_TIME(SCORE_TIMESPAN));
             event_add_show_text(AUTO_EVENT_VAL(SCORE_PARAM_HAND_CARD_COUNTER), EVENT_CARD_LOCATION_HAND, SCORE_NUMBER_TEXT_PLANET, "+1 Planet", VARIABLE_TIME(SCORE_TIMESPAN));
             g_automated_event->params[SCORE_PARAM_HAND_CARD_HAS_SCORED] = 1;
@@ -2079,6 +2082,7 @@ bool automated_event_score()
                 if (g_game_state.played_hand.cards[i]->selected)
                     g_game_state.played_hand.cards[i]->perma_debuff = g_game_state.played_hand.cards[i]->debuffed = true;
 
+        unlocks_hand_scored(&g_game_state, floor(g_game_state.current_base_chips * g_game_state.current_base_mult));
         g_game_state.score += floor(g_game_state.current_base_chips * g_game_state.current_base_mult);  // state_events.lua:1049
         g_game_state.current_poker_hand = GAME_POKER_HAND_NONE;
         g_game_state.current_base_chips = 0;
@@ -2175,10 +2179,13 @@ bool automated_event_score()
             int to_draw = blind_draw_count(&g_game_state, game_util_get_hand_size());
             AUTO_EVENT_EXIT_AND_CALL(AUTOMATED_EVENT_DRAW, 1, to_draw);
         }
+    }
 
-        // Mr. Bones: if out of hands and below target, saves if score >= 25% of target
+    AUTO_EVENT_NAMED_STAGE(SCORE_ROUND_OVER)
+    {
+
+        // Mr. Bones: the round is over (no hands, or no cards at all) below target, saves if score >= 25% of target
         if (!(g_game_state.score >= game_get_current_blind_score()) &&
-            g_game_state.current_hands == 0 &&
             joker_mr_bones_saves(g_game_state.score, game_get_current_blind_score()))
         {
             for (int i = 0; i < g_game_state.jokers.joker_count; i++)
@@ -2400,6 +2407,9 @@ bool automated_event_score()
         if (round_won)
         {
             g_game_state.stats.unused_discards_total += g_game_state.current_discards;
+            // Burglar's 0 is not the full number (state_events.lua: discards_left == round_resets.discards)
+            unlocks_round_won(&g_game_state, g_game_state.current_discards == game_util_get_discards() &&
+                                             game_util_get_real_joker_type_count(JOKER_TYPE_BURGLAR) == 0);
             if (g_game_state.blind > GAME_BLIND_LARGE)
             {
                 deck_on_boss_defeat(&g_game_state);
@@ -2422,7 +2432,7 @@ bool automated_event_score()
                 AUTO_EVENT_EXIT_AND_CALL(AUTOMATED_EVENT_CASH_OUT, 0, 0)
             }
         }
-        else if (g_game_state.current_hands == 0)
+        else
         {
             g_game_state.stats.max_score = MAX(g_game_state.stats.max_score, g_game_state.score);
             game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_LOST_END);
@@ -2663,6 +2673,16 @@ bool automated_event_draw_cards()
 {
     AUTO_EVENT_START()
 
+    AUTO_EVENT_STAGE()
+    {
+        // state_events.lua:355: no room for a card and none held ends the run, whatever the score and Mr. Bones
+        if (g_game_state.stage == GAME_STAGE_INGAME && g_game_state.hand.card_count == 0 && game_util_get_hand_size() <= 0)
+        {
+            game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_LOST_END);
+            AUTO_EVENT_GO_TO_END()
+        }
+    }
+
     AUTO_EVENT_NAMED_STAGE(DRAW_CARD)
     {
         if (g_automated_event->params[0] <= 0 || g_game_state.current_deck.card_count == 0)
@@ -2739,6 +2759,13 @@ bool automated_event_draw_cards()
                 update_hand_preview();
                 game_set_card_hand_positions();
             }
+
+            // game.lua:3056-3066: with no card left anywhere the round is over, otherwise the run is saved
+            if (g_game_state.hand.card_count == 0 && g_game_state.current_deck.card_count == 0)
+            {
+                AUTO_EVENT_EXIT_AND_CALL(AUTOMATED_EVENT_SCORE, SCORE_PARAM_ROUND_ONLY + 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
+            }
+            game_save_progress();
         }
     }
 
@@ -2796,6 +2823,7 @@ bool automated_event_cash_out()
     {
         if (deck_has_interest(&g_game_state))
         {
+            if (g_game_state.wealth >= 5) unlocks_interest(&g_game_state, g_game_state.wealth >= voucher_interest_cap(&g_game_state));
             int interest_amount = cashout_to_the_moon_rate(game_util_get_real_joker_type_count(JOKER_TYPE_TO_THE_MOON));
             g_game_state.cash_out_interest = cashout_interest(g_game_state.wealth, interest_amount, voucher_interest_cap(&g_game_state));
             g_game_state.cash_out_value += g_game_state.cash_out_interest;
@@ -3069,6 +3097,7 @@ bool automated_event_sell_joker()
         }
 
         game_remove_joker(sold_idx);
+        unlocks_count(&g_game_state, PROFILE_JOKERS_SOLD, 1);
         notify_card_sold();
 
         if (should_disable_boss)
@@ -3221,6 +3250,7 @@ bool automated_event_use_planet()
         g_game_state.last_used_consumable_tarot_planet_type = g_automated_event->planet->type;
 
         g_game_state.planets_used |= 1u << g_automated_event->planet->type;
+        unlocks_discover(&g_game_state, seedrun_item_center(ITEM_TYPE_PLANET, g_automated_event->planet->type));
         for (int i = 0; i < g_game_state.jokers.joker_count; i++)   // the amount its hint shows
         {
             if (g_game_state.jokers.jokers[i].type == JOKER_TYPE_SATELLITE)
@@ -3434,7 +3464,9 @@ bool automated_event_use_tarot()
         if (g_automated_event->spectral == NULL)
         {
             g_game_state.tarots_used++;
+            unlocks_discover(&g_game_state, seedrun_item_center(ITEM_TYPE_TAROT, g_automated_event->tarot->type));
         }
+        else unlocks_discover(&g_game_state, seedrun_item_center(ITEM_TYPE_SPECTRAL, g_automated_event->spectral->type));
 
         event_add_shake_item(automated_event_used_consumable_draw(), 30);
     }
@@ -3879,6 +3911,13 @@ bool automated_event_use_tarot()
         {
             g_game_state.input_focused_zone = game_util_get_default_focus_zone();
         }
+
+        // game.lua:2543: Immolate or The Hanged Man took the last card held, so a new hand is dealt
+        if (g_game_state.stage == GAME_STAGE_INGAME && g_game_state.hand.card_count == 0)
+        {
+            int to_draw = blind_draw_count(&g_game_state, game_util_get_hand_size());
+            AUTO_EVENT_EXIT_AND_CALL(AUTOMATED_EVENT_DRAW, 1, to_draw);
+        }
     }
 
     AUTO_EVENT_END()
@@ -4102,6 +4141,7 @@ bool automated_event_open_booster()
         bool from_tag = (g_automated_event->params[0] == 1);
         if (!from_tag)
         {
+            unlocks_bought(&g_game_state, NULL, game_util_get_shop_booster_buy_price(g_game_state.highlighted_item));
             g_game_state.wealth -= game_util_get_shop_booster_buy_price(g_game_state.highlighted_item);
         }
         shop_inflate(&g_game_state);    // card.lua:1800: free tag packs too
@@ -4140,15 +4180,20 @@ bool automated_event_open_booster()
         {
             g_game_state.shop.opened_booster.type = g_automated_event->params[1];
             g_game_state.shop.opened_booster.size = g_automated_event->params[2];
+            g_game_state.shop.opened_booster.image = 0;
         }
         else
         {
             g_game_state.shop.opened_booster.type = g_game_state.shop.boosters[g_game_state.highlighted_item].booster.type;
             g_game_state.shop.opened_booster.size = g_game_state.shop.boosters[g_game_state.highlighted_item].booster.size;
+            g_game_state.shop.opened_booster.image = g_game_state.shop.boosters[g_game_state.highlighted_item].booster.image;
 
             g_game_state.shop.boosters[g_game_state.highlighted_item].available = false;
             g_game_state.shop.booster_count--;
         }
+
+        unlocks_discover(&g_game_state, seedrun_pack_center(g_game_state.shop.opened_booster.type, g_game_state.shop.opened_booster.size,
+                                                            g_game_state.shop.opened_booster.image));
 
         if (g_game_state.shop.opened_booster.type == BOOSTER_PACK_TYPE_ARCANA ||
             g_game_state.shop.opened_booster.type == BOOSTER_PACK_TYPE_SPECTRAL)
@@ -4170,6 +4215,10 @@ bool automated_event_open_booster()
 
     AUTO_EVENT_NAMED_STAGE(DRAW_CARD)
     {
+        if (g_automated_event->params[0] <= 0)
+        {
+            AUTO_EVENT_GO_TO_STAGE(DRAW_ITEM)
+        }
         game_draw_card_into_hand();
         game_sort_hand();
         g_automated_event->params[0]--;

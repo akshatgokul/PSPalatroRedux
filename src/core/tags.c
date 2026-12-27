@@ -4,6 +4,7 @@
 
 #include "decks.h"
 #include "seedrun.h"
+#include "unlocks.h"
 #include "vouchers.h"
 
 const struct TagDef g_tag_defs[TAG_TYPE_COUNT] = {
@@ -123,6 +124,7 @@ bool tag_can_appear(int type, int ante)
 void tag_add(struct GameState *state, int type, int orbital_hand)
 {
     if (type < 0 || type >= TAG_TYPE_COUNT) return;
+    unlocks_discover_tag(state, type);
     if (type == TAG_ORBITAL && orbital_hand <= GAME_POKER_HAND_NONE)
     {
         orbital_hand = seedrun_visible_hand(state, "orbital");

@@ -787,14 +787,13 @@ static void case_menu(int index)
     WAIT_UNTIL(idle(), IDLE_TIMEOUT);
     press(INPUT_BUTTON_START);
     check(menu_is_active(), "pause", "menu %d", menu_is_active());
-    press(INPUT_BUTTON_DOWN);
-    press(INPUT_BUTTON_DOWN);
+    for (int row = 0; row < 3; row++) press(INPUT_BUTTON_DOWN);
     press(INPUT_BUTTON_CROSS);                              // Options
     milestone("options");
 
     struct Settings saved = g_settings;
     int music = audio_get_music_volume(), sfx = audio_get_sfx_volume();
-    // rows: speed, music, sfx, motion, contrast, overclock, unlock all, stake stickers, reduced motion
+    // rows: speed, music, sfx, motion, contrast, overclock, stake stickers, reduced motion
     press(INPUT_BUTTON_LEFT);
     check(g_settings.speed == MAX(saved.speed - 1, 1) || saved.speed == 1, "speed", "%d -> %d", saved.speed, g_settings.speed);
     press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_LEFT);
@@ -808,8 +807,6 @@ static void case_menu(int index)
     press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_CROSS);
     check(g_settings.overclock != saved.overclock, "overclock", "%d", g_settings.overclock);
     press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_CROSS);
-    check(g_settings.unlock_all != saved.unlock_all, "unlock_all", "%d", g_settings.unlock_all);
-    press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_CROSS);
     check(g_settings.run_stake_stickers != saved.run_stake_stickers, "stake_stickers", "%d", g_settings.run_stake_stickers);
     press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_CROSS);
     check(g_settings.reduced_motion != saved.reduced_motion, "reduced_motion", "%d", g_settings.reduced_motion);
@@ -821,9 +818,9 @@ static void case_menu(int index)
     g_settings = saved;
     game_init_load_file_values();
     check(g_settings.speed == changed.speed && g_settings.move_cards == changed.move_cards && g_settings.high_contrast == changed.high_contrast &&
-          g_settings.overclock == changed.overclock && g_settings.unlock_all == changed.unlock_all &&
-          g_settings.run_stake_stickers == changed.run_stake_stickers && g_settings.reduced_motion == changed.reduced_motion, "persist", "speed %d motion %d contrast %d oc %d unlock %d",
-          g_settings.speed, g_settings.move_cards, g_settings.high_contrast, g_settings.overclock, g_settings.unlock_all);
+          g_settings.overclock == changed.overclock &&
+          g_settings.run_stake_stickers == changed.run_stake_stickers && g_settings.reduced_motion == changed.reduced_motion, "persist", "speed %d motion %d contrast %d oc %d",
+          g_settings.speed, g_settings.move_cards, g_settings.high_contrast, g_settings.overclock);
     char line[64];
     int music_saved = -1, sfx_saved = -1;
     FILE *f = fopen("settings.ini", "r");
@@ -836,21 +833,22 @@ static void case_menu(int index)
     check(music_saved == changed_music && sfx_saved == changed_sfx, "persist_volume", "music %d sfx %d", music_saved, sfx_saved);
 
     // put every option back through the same screen (Overclock re-applies the clock), then persist
-    press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_CROSS);
+    for (int row = 0; row < 3; row++) press(INPUT_BUTTON_DOWN);
+    press(INPUT_BUTTON_CROSS);
     press(INPUT_BUTTON_RIGHT);
     press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_RIGHT);
     press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_RIGHT);
-    for (int row = 0; row < 6; row++) { press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_CROSS); }
+    for (int row = 0; row < 5; row++) { press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_CROSS); }
     press(INPUT_BUTTON_CIRCLE);
     check(g_settings.speed == saved.speed && g_settings.move_cards == saved.move_cards && g_settings.high_contrast == saved.high_contrast &&
-          g_settings.overclock == saved.overclock && g_settings.unlock_all == saved.unlock_all &&
+          g_settings.overclock == saved.overclock &&
           g_settings.run_stake_stickers == saved.run_stake_stickers && g_settings.reduced_motion == saved.reduced_motion &&
           audio_get_music_volume() == music && audio_get_sfx_volume() == sfx, "restore", "speed %d music %d sfx %d oc %d",
           g_settings.speed, audio_get_music_volume(), audio_get_sfx_volume(), g_settings.overclock);
     check(menu_is_active(), "back_to_pause", "menu %d", menu_is_active());
 
     int ante = GS.ante, wealth = GS.wealth;
-    press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_DOWN); press(INPUT_BUTTON_DOWN);
+    for (int row = 0; row < 4; row++) press(INPUT_BUTTON_DOWN);
     press(INPUT_BUTTON_CROSS);                              // Main Menu (saves at blind select)
     check(game_has_save(), "main_menu_saves", "has save %d", game_has_save());
     press(INPUT_BUTTON_CROSS);                              // Play

@@ -45,7 +45,7 @@ static void new_run(const char *challenge)
     automated_event_clear();
     if (challenge == NULL) game_new_run(DECK_RED, STAKE_WHITE, "SHOPCASE");
     for (int i = 0; challenge != NULL && i < CHALLENGE_COUNT; i++)
-        if (strcmp(g_challenges[i].id, challenge) == 0) game_new_challenge_run(i, "SHOPCASE");
+        if (strcmp(g_challenges[i].id, challenge) == 0) game_new_challenge_run_with_seed(i, "SHOPCASE");
 }
 
 static void enter_shop(void)

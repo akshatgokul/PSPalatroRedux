@@ -91,9 +91,11 @@ You need about 14 MB free for `cache/`, plus under 1 MB for the save.
 - D-pad: move. Cross: select or confirm. Square: play hand. Triangle:
   discard. Circle: clear selection.
 - L / R: sell, use or buy where shown. On the run info screen they switch tabs.
-- START: pause menu (Resume / New Run / Options / Main Menu).
+- START: pause menu (Resume / Restart / New Run / Options / Main Menu).
 - New Run screen: Left/Right picks the deck, Up/Down the stake, Square edits
-  the seed, Triangle resets it to random.
+  the seed, Triangle resets it to random. A run with your own seed unlocks and
+  records nothing.
+- Title screen: Square opens the profile, with Unlock All and Reset Profile.
 
 ## Configuration
 
@@ -102,15 +104,10 @@ You need about 14 MB free for `cache/`, plus under 1 MB for the save.
 - `archive_file_name` (string): name of the Balatro executable
 - `seed` (string, up to 15 characters): seed for the deterministic RNG; the
   same seed always gives the same run
-- `hand_size`, `hands`, `discards`, `wealth`: starting hand size, hands,
-  discards and money
-- `joker_slots`, `consumable_slots`: starting slots
-- `shop_item_slots`, `shop_booster_slots`: shop slots
 - `audio` (boolean): audio on or off (best used with `overclock`)
 - `move_cards` (boolean): card oscillation on or off
 - `overclock` (boolean): run the CPU and bus at 333 MHz; this may drain the
   battery faster
-- `ante_score_scaling` (1 to 3): how the ante score scales
 - `speed` (1 to 5): how fast scoring plays
 - `deck` (0 to 14), `stake` (0 to 7): defaults on the New Run screen
 - `music_volume`, `sfx_volume` (0 to 10)
@@ -122,12 +119,10 @@ You need about 14 MB free for `cache/`, plus under 1 MB for the save.
   moving background and the floating title
 - `collab_spades`, `collab_hearts`, `collab_clubs`, `collab_diamonds`: Friends
   of Jimbo face cards for that suit, set from Options > Customize Deck
-- `unlock_all` (boolean, default true): all stakes selectable; when off, a win
-  on a stake unlocks the next one
 
 The Options screen edits `speed`, `move_cards`, `overclock`, `high_contrast`,
-`unlock_all`, `run_stake_stickers`, `reduced_motion`, the `collab_` keys and
-both volumes, and keeps every other line of the file.
+`run_stake_stickers`, `reduced_motion`, the `collab_` keys and both volumes,
+and keeps every other line of the file.
 
 ## Saves
 
@@ -146,11 +141,14 @@ background.
   folders sit under `<memstick>/PSP/SAVEDATA/`. P1 is the original save, so an
   existing save and the legacy import carry over to P1.
 - Contents: one versioned, checksummed `SAVE.BIN` per profile with its run
-  checkpoint (used by Continue) and profile stats (runs, wins, best ante, stake
-  unlocks, highest stake won with each joker)
-- The run is checkpointed on entering Blind Select, entering the shop and at
-  the start of each round. Quitting from the pause menu saves at Blind Select.
-  A finished run clears the checkpoint and keeps the profile.
+  checkpoint (used by Continue) and profile (runs, wins, best ante, highest
+  stake won with each deck and joker, unlocks, discoveries, challenges)
+- A new profile starts like the real game: Red Deck and White Stake, with 45
+  Jokers, 16 Vouchers and 14 decks still locked, and a first run on the seed
+  TUTORIAL. A profile from an earlier version keeps everything unlocked.
+- The run is saved on entering Blind Select and the shop, at the start of each
+  round, and after each hand, reroll and Booster Pack. A lost run clears the
+  checkpoint and keeps the profile.
 - Legacy `save.dat` and `profile.dat` files next to `EBOOT.PBP` are imported
   into P1 once, without being modified or deleted. If the utility is
   unavailable, the game falls back to writing those files (`save1.dat` and

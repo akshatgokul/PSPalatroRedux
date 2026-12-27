@@ -96,7 +96,7 @@ bool save_pack_decode(const uint8_t *buf, size_t buf_size, struct SavePackView *
     bool has_profile = (flags & SAVEPACK_FLAG_HAS_PROFILE) != 0;
     bool has_run = (flags & SAVEPACK_FLAG_HAS_RUN) != 0;
 
-    if (has_profile && profile_len != PROFILE_FILE_SIZE && profile_len != PROFILE_FILE_SIZE_V1) return false;
+    if (has_profile && !profile_size_valid(profile_len)) return false;
     if (!has_profile && profile_len != 0) return false;
     if (has_run && (run_len == 0 || run_len > SAVEPACK_MAX_RUN_SIZE)) return false;
     if (!has_run && run_len != 0) return false;

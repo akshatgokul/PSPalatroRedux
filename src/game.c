@@ -679,6 +679,10 @@ bool game_buy_booster()
         return false;
     }
     audio_play_sfx(SFX_COIN2, 1.0f);
+    // button_callbacks.lua:2171 save_with_action: saved before paying, Continue opens the same pack again
+    g_game_state.resume_pack = g_game_state.highlighted_item + 1;
+    game_save_progress();
+    g_game_state.resume_pack = 0;
     automated_event_push(AUTOMATED_EVENT_OPEN_BOOSTER, 1, 0);
     return true;
 }
@@ -693,12 +697,15 @@ bool game_buy_voucher()
     if (!g_game_state.shop.vouchers[slot].available) return false;
 
     int prev_total_items = g_game_state.shop.total_items;
+    int voucher = g_game_state.shop.vouchers[slot].type, wealth = g_game_state.wealth;
     if (!voucher_buy_from_shop(&g_game_state, slot, game_util_get_real_joker_type_count(JOKER_TYPE_CREDIT_CARD)))
     {
         audio_play_sfx(SFX_CANCEL, 1.0f);
         return false;
     }
     audio_play_sfx(SFX_OTHER1, 1.0f);
+    unlocks_bought(&g_game_state, NULL, wealth - g_game_state.wealth);
+    unlocks_voucher_bought(&g_game_state, voucher);
 
     // Overstock / Overstock Plus (common_events.lua:1112): the unsold cards close up, then every free place is stocked
     if (g_game_state.shop.total_items > prev_total_items)
@@ -739,12 +746,15 @@ bool game_reroll_boss_blind()
 {
     bool rerolled = voucher_reroll_boss(&g_game_state, g_blind_types, game_util_get_real_joker_type_count(JOKER_TYPE_CREDIT_CARD));
     audio_play_sfx(rerolled ? SFX_COIN2 : SFX_CANCEL, 1.0f);
+    if (rerolled) game_save_progress();     // button_callbacks.lua:2846
     return rerolled;
 }
 
+// Blind Select only. Saved with the pack still pending: Continue opens it again.
 static bool game_open_next_pending_tag_pack()
 {
     int p_type = 0, p_size = 0;
+    game_save_progress();
     if (!tag_pop_pending_pack(&g_game_state, &p_type, &p_size)) return false;
     g_game_state.in_tag_pack = true;
     automated_event_push(AUTOMATED_EVENT_OPEN_BOOSTER, 3, 1, p_type, p_size);
@@ -769,11 +779,11 @@ void game_finish_booster_pack()
             }
         }
     }
+    else if (g_game_state.shop.opened_booster.type == BOOSTER_PACK_TYPE_ARCANA) unlocks_count(&g_game_state, PROFILE_TAROT_PACKS, 1);
+    else if (g_game_state.shop.opened_booster.type == BOOSTER_PACK_TYPE_CELESTIAL) unlocks_count(&g_game_state, PROFILE_PLANET_PACKS, 1);
 
     if (g_game_state.sub_stage == GAME_SUBSTAGE_SHOP_BOOSTER_HAND) seedrun_return_hand(&g_game_state);
     for (int i = 0; i < MAX_ITEM_TYPES; i++) g_game_state.shop.booster_items[i].available = false;
-
-    if (game_open_next_pending_tag_pack()) return;
 
     g_game_state.highlighted_item = 0;
     if (g_game_state.in_tag_pack)
@@ -782,10 +792,12 @@ void game_finish_booster_pack()
         g_game_state.stage = GAME_STAGE_BLINDS;
         g_game_state.sub_stage = GAME_SUBSTAGE_BLINDS_DEFAULT;
         g_game_state.input_focused_zone = INPUT_FOCUSED_ZONE_BLIND;
+        game_open_next_pending_tag_pack();
     }
     else
     {
         game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
+        game_save_progress();               // button_callbacks.lua:2623
     }
 }
 
@@ -981,7 +993,10 @@ static bool game_shop_buy_item(bool use_item)
 
 bool game_shop_buy_highlighted_item(bool use_item)
 {
+    struct Item item = g_game_state.shop.items[g_game_state.highlighted_item];
+    int price = game_util_get_shop_item_buy_price(g_game_state.highlighted_item);
     bool bought = game_shop_buy_item(use_item);
+    if (bought) unlocks_bought(&g_game_state, &item, price);
     audio_play_sfx(!bought ? SFX_CANCEL : use_item ? SFX_TAROT1 : SFX_COIN2, 1.0f);
     return bought;
 }
@@ -992,6 +1007,12 @@ void game_discard_selected_cards()
     {
         audio_play_sfx(SFX_CARD_SLIDE2, 1.0f);
         g_game_state.discards_used_in_round++;
+
+        struct Card *selected[MAX_CARDS];
+        int count = 0;
+        for (int i = 0; i < g_game_state.hand.card_count; i++)
+            if (g_game_state.hand.cards[i]->selected) selected[count++] = g_game_state.hand.cards[i];
+        unlocks_discarded(&g_game_state, selected, count, g_game_state.current_poker_hand == GAME_POKER_HAND_STRAIGHT_FLUSH);
 
         g_game_state.current_poker_hand = GAME_POKER_HAND_NONE;
         g_game_state.current_base_chips = 0;
@@ -1215,7 +1236,8 @@ void game_sell_joker()
 {
     if (g_game_state.highlighted_item < 0 || g_game_state.highlighted_item >= g_game_state.jokers.joker_count) return;
     if (!stake_joker_can_sell(&g_game_state.jokers.jokers[g_game_state.highlighted_item]) ||
-        g_game_state.jokers.jokers[g_game_state.highlighted_item].pinned)
+        g_game_state.jokers.jokers[g_game_state.highlighted_item].pinned ||
+        (g_game_state.ante <= 1 && unlocks_tutorial_run(&g_game_state, pr_get_seed())))     // card.lua:1646
     {
         audio_play_sfx(SFX_CANCEL, 1.0f);
         return;
@@ -1445,9 +1467,26 @@ void game_start_ingame()
 
 void game_start_shop(bool init);
 
+// The game's own starting values (misc_functions.lua:1868-1880). settings.ini cannot change them: older installs still
+// have these keys in the file, and they are skipped like any unknown key.
+static void game_set_rule_defaults()
+{
+    g_settings.hand_size = 8;
+    g_settings.hands = 4;
+    g_settings.discards = 3;
+    g_settings.wealth = 4;
+    g_settings.joker_slots = 5;
+    g_settings.consumable_slots = 2;
+    g_settings.shop_item_slots = 2;
+    g_settings.shop_booster_slots = 2;
+    g_settings.ante_score_scaling = 1;
+}
+
 bool game_init_load_file_values()
 {
     char buffer[128];
+
+    game_set_rule_defaults();
 
     game_draw_loading_text("Loading \"settings.ini\"", COLOR_WHITE, COLOR_BLACK);
     if (!ini_open("settings.ini"))
@@ -1474,62 +1513,6 @@ bool game_init_load_file_values()
                 if (token_type != INI_TOKEN_VALUE) return false;
                 strncpy(g_settings.seed, buffer, sizeof(g_settings.seed) - 1);
                 g_settings.seed[sizeof(g_settings.seed) - 1] = '\0';
-            }
-            else if (!strcmp(buffer, "hand_size"))
-            {
-                token_type = ini_read_token(buffer, 128);
-                if (token_type != INI_TOKEN_VALUE) return false;
-                int value = atoi(buffer);
-                g_settings.hand_size = CLAMP(value, 1, 100);
-            }
-            else if (!strcmp(buffer, "hands"))
-            {
-                token_type = ini_read_token(buffer, 128);
-                if (token_type != INI_TOKEN_VALUE) return false;
-                int value = atoi(buffer);
-                g_settings.hands = CLAMP(value, 1, 100);
-            }
-            else if (!strcmp(buffer, "discards"))
-            {
-                token_type = ini_read_token(buffer, 128);
-                if (token_type != INI_TOKEN_VALUE) return false;
-                int value = atoi(buffer);
-                g_settings.discards = CLAMP(value, 1, 100);
-            }
-            else if (!strcmp(buffer, "wealth"))
-            {
-                token_type = ini_read_token(buffer, 128);
-                if (token_type != INI_TOKEN_VALUE) return false;
-                int value = atoi(buffer);
-                g_settings.wealth = CLAMP(value, 0, 10000);
-            }
-            else if (!strcmp(buffer, "joker_slots"))
-            {
-                token_type = ini_read_token(buffer, 128);
-                if (token_type != INI_TOKEN_VALUE) return false;
-                int value = atoi(buffer);
-                g_settings.joker_slots = CLAMP(value, 0, 100);
-            }
-            else if (!strcmp(buffer, "consumable_slots"))
-            {
-                token_type = ini_read_token(buffer, 128);
-                if (token_type != INI_TOKEN_VALUE) return false;
-                int value = atoi(buffer);
-                g_settings.consumable_slots = CLAMP(value, 0, MAX_CONSUMABLES - 1);
-            }
-            else if (!strcmp(buffer, "shop_item_slots"))
-            {
-                token_type = ini_read_token(buffer, 128);
-                if (token_type != INI_TOKEN_VALUE) return false;
-                int value = atoi(buffer);
-                g_settings.shop_item_slots = CLAMP(value, 0, MAX_ITEM_TYPES - 1);
-            }
-            else if (!strcmp(buffer, "shop_booster_slots"))
-            {
-                token_type = ini_read_token(buffer, 128);
-                if (token_type != INI_TOKEN_VALUE) return false;
-                int value = atoi(buffer);
-                g_settings.shop_booster_slots = CLAMP(value, 0, MAX_ITEM_TYPES - 1);
             }
             else if (!strcmp(buffer, "audio"))
             {
@@ -1574,19 +1557,6 @@ bool game_init_load_file_values()
                 token_type = ini_read_token(buffer, 128);
                 if (token_type != INI_TOKEN_VALUE) return false;
                 collab_ini_read(&g_collab_selection, key, buffer);
-            }
-            else if (!strcmp(buffer, "unlock_all"))
-            {
-                token_type = ini_read_token(buffer, 128);
-                if (token_type != INI_TOKEN_VALUE) return false;
-                g_settings.unlock_all = !(!strcmp(buffer, "false") || !strcmp(buffer, "0"));
-            }
-            else if (!strcmp(buffer, "ante_score_scaling"))
-            {
-                token_type = ini_read_token(buffer, 128);
-                if (token_type != INI_TOKEN_VALUE) return false;
-                int value = atoi(buffer);
-                g_settings.ante_score_scaling = CLAMP(value, 1, 3);
             }
             else if (!strcmp(buffer, "speed"))
             {
@@ -1690,6 +1660,9 @@ void game_init_logic()
     g_game_state.last_used_consumable_tarot_planet_type = -1;
     g_game_state.tarots_used = 0;
     g_game_state.planets_used = 0;
+    g_game_state.last_hand_played = GAME_POKER_HAND_NONE;
+    g_game_state.max_jokers = 0;
+    g_game_state.resume_pack = 0;
     g_game_state.seeded = !s_pending_unseeded;
     s_pending_unseeded = false;
 
@@ -1846,6 +1819,12 @@ struct Profile *game_get_profile()
 void game_load_profile()
 {
     save_utility_load_profile(&g_profile);
+#if defined(AUTOPLAY) || defined(AUTOTEST)
+    profile_unlock_all(&g_profile);     // the test builds play every deck, stake and pool, and no tutorial
+    g_profile.tutorial = PROFILE_TUTORIAL_DONE;
+#endif
+    unlocks_check_career(&g_profile);   // game.lua:1690: on the way to the main menu
+    unlocks_set_profile(&g_profile);
 }
 
 int game_get_profile_slot()
@@ -1863,18 +1842,26 @@ bool game_switch_profile(int slot)
     return true;
 }
 
+// Empties the active profile: progress, unlocks and the run in progress.
+void game_reset_profile()
+{
+    g_run_active = false;
+    save_utility_reset_profile();
+    game_load_profile();
+}
+
 static void game_record_run_end(bool won)
 {
-    if (won || !g_game_state.endless)
+    const struct GameState *g = &g_game_state;
+    if (g->seeded) return;      // state_events.lua:2, misc_functions.lua:1022: a typed seed records nothing at all
+    if (g->challenge < 0 && (won || !g->endless))       // an Endless run was already counted as a win
     {
-        profile_record_run(&g_profile, won, g_game_state.ante, g_game_state.selected_stake);
-        if (won && !g_game_state.seeded && challenge_active() == NULL)      // state_events.lua:2
-            profile_record_joker_wins(&g_profile, &g_game_state.jokers, g_game_state.selected_stake);
+        profile_record_run(&g_profile, won, g->ante, g->selected_deck, g->selected_stake);
+        if (won) profile_record_joker_wins(&g_profile, &g->jokers, g->selected_stake);
+        unlocks_run_ended(g, won);
     }
-    else
-    {
-        profile_note_ante(&g_profile, g_game_state.ante);   // an Endless run was already counted as a win
-    }
+    if (g->challenge >= 0 && won) profile_record_challenge(&g_profile, g->challenge);
+    profile_note_ante(&g_profile, g->ante);
     save_utility_save_profile(&g_profile);
 }
 
@@ -1889,24 +1876,25 @@ static void game_unpack_joker_pool_flags()
     g_joker_types[JOKER_TYPE_CAVENDISH].enabled = (g_game_state.joker_pool_flags & 1) != 0;
 }
 
-// Stage-start checkpoint: Continue re-runs the stage set-up (same RNG state, same result).
-bool game_save_checkpoint()
+static bool game_save_run(bool live, bool quick)
 {
     game_pack_joker_pool_flags();
-    g_game_state.snapshot_live = false;
-    return save_utility_save_run(&g_game_state, &g_profile);
-}
-
-// Live snapshot at a stable point (flow_snapshot): the hand / shop stock is stored, Continue resumes in place.
-static bool game_save_live_snapshot()
-{
-    game_pack_joker_pool_flags();
-    g_game_state.snapshot_live = true;
-    bool ok = save_utility_save_run(&g_game_state, &g_profile);
+    g_game_state.snapshot_live = live;
+    bool ok = quick ? save_utility_save_run_quick(&g_game_state, &g_profile) : save_utility_save_run(&g_game_state, &g_profile);
     g_game_state.snapshot_live = false;
     return ok;
 }
 
+// Stage-start checkpoint: Continue re-runs the stage set-up (same RNG state, same result).
+bool game_save_checkpoint() { return game_save_run(false, false); }
+
+// Live snapshot at a stable point (flow_snapshot): the hand / shop stock is stored, Continue resumes in place.
+static bool game_save_live_snapshot() { return game_save_run(true, false); }
+
+void game_save_progress()
+{
+    if (g_run_active) game_save_run(flow_snapshot_is_live(g_game_state.stage), true);
+}
 
 void game_set_run_active(bool active) { g_run_active = active; }   // tests start runs without game_new_run
 
@@ -1921,10 +1909,19 @@ bool game_has_save()
     return save_utility_has_run();
 }
 
-void game_new_challenge_run(int challenge, const char *seed)
+// button_callbacks.lua:1848: White Stake and no seed, so a normal random one that does not count as seeded
+void game_new_challenge_run(int challenge, uint32_t entropy)
 {
     s_pending_challenge = (challenge >= 0 && challenge < CHALLENGE_COUNT) ? challenge : -1;
-    game_new_run(0, 0, seed);
+    game_new_random_run(DECK_RED, STAKE_WHITE, entropy);
+}
+
+// The same challenge run on a chosen seed, so a test can compare it with the game
+void game_new_challenge_run_with_seed(int challenge, const char *seed)
+{
+    s_pending_challenge = (challenge >= 0 && challenge < CHALLENGE_COUNT) ? challenge : -1;
+    s_pending_unseeded = true;
+    game_new_run(DECK_RED, STAKE_WHITE, seed);
 }
 
 void game_new_run(int deck, int stake, const char *seed)
@@ -1942,9 +1939,19 @@ void game_new_run(int deck, int stake, const char *seed)
 void game_new_random_run(int deck, int stake, uint32_t entropy)
 {
     char seed[SEEDRUN_SEED_LEN + 1];
-    seedrun_random_seed(entropy, stake, g_profile.joker_stake_won, seed);
+    if (s_pending_challenge < 0 && unlocks_tutorial_pending(&g_profile)) strcpy(seed, "TUTORIAL");      // game.lua:2164
+    else seedrun_random_seed(entropy, stake, g_profile.joker_stake_won, seed);
     s_pending_unseeded = true;
     game_new_run(deck, stake, seed);
+}
+
+// controller.lua:897-916 (hold R)
+void game_restart_run(uint32_t entropy)
+{
+    const struct GameState *g = &g_game_state;
+    if (g->challenge >= 0) game_new_challenge_run(g->challenge, entropy);
+    else if (g->seeded) game_new_run(g->selected_deck, g->selected_stake, pr_get_seed());
+    else game_new_random_run(g->selected_deck, g->selected_stake, entropy);
 }
 
 // Live snapshot: put the restored hand / shop on screen without touching the (already restored) RNG.
@@ -1959,6 +1966,13 @@ static void game_resume_live()
         for (int i = 0; i < g_game_state.shop.total_vouchers; i++) game_init_draw_object(&g_game_state.shop.vouchers[i].draw);
         game_set_shop_item_position();
         game_set_shop_booster_position();
+        if (g_game_state.resume_pack > 0)
+        {
+            g_game_state.highlighted_item = g_game_state.resume_pack - 1;
+            g_game_state.resume_pack = 0;
+            g_game_state.input_focused_zone = INPUT_FOCUSED_ZONE_SHOP_BOOSTERS;
+            game_buy_booster();
+        }
         return;
     }
     g_game_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND;
@@ -1975,6 +1989,11 @@ static void game_resume_live()
         draw->x = draw->initial_x = draw->final_x;
         draw->y = draw->initial_y = draw->final_y;
     }
+    if (g_game_state.sub_stage == GAME_SUBSTAGE_INGAME_WON)
+    {
+        g_game_state.input_focused_zone = INPUT_FOCUSED_ZONE_CASH_OUT_PANEL;
+        automated_event_push(AUTOMATED_EVENT_CASH_OUT, 0);
+    }
 }
 
 bool game_continue_run()
@@ -1983,14 +2002,14 @@ bool game_continue_run()
     save_clear_last_result();
     if (!save_utility_load_run(&g_game_state))
     {
-        // A file from an unknown (newer) format is kept; only data of a known format that fails is dropped.
-        bool keep_file = save_last_result() == SAVE_RESULT_UNKNOWN_VERSION;
+        // The file stays, whatever is wrong with it: button_callbacks.lua:195-211 never deletes a save either.
         game_init_logic();
-        if (!keep_file) game_delete_save();
+        g_run_active = false;       // nothing may be written over it on exit
         return false;
     }
 
     g_run_active = true;
+    unlocks_run_continued(&g_game_state);
     challenge_activate(g_game_state.challenge);
     shop_set_inflation(g_game_state.inflation);
 
@@ -2046,6 +2065,7 @@ bool game_continue_run()
     {
         game_start_ingame();
     }
+    else if (g_game_state.pending_tag_pack_count > 0) game_open_next_pending_tag_pack();
     return true;
 }
 
@@ -2056,6 +2076,7 @@ extern int g_automated_event_stack_pos;
 int game_autosave_on_exit()
 {
     if (!g_run_active) return FLOW_SNAP_NO;   // title screen or finished run: keep whatever is on disk
+    if (g_game_state.in_tag_pack) return FLOW_SNAP_NO;      // a tag's pack is open or opening: saved before it was
     bool busy = flow_busy(g_automated_event_stack_pos, 0 /* entity events are animation only; g_event_count never decrements */, g_game_state.played_hand.card_count);
     enum FlowSnapshot snap = flow_snapshot(g_game_state.stage, g_game_state.sub_stage, busy);
     if (snap != FLOW_SNAP_NOW) return snap;
@@ -2211,6 +2232,8 @@ void game_shop_reroll()
     }
     audio_play_sfx(SFX_COIN2, 1.0f);
 
+    unlocks_bought(&g_game_state, NULL, game_util_get_reroll_cost());
+    unlocks_count(&g_game_state, PROFILE_REROLLS, 1);
     g_game_state.wealth -= game_util_get_reroll_cost();
 
     // button_callbacks.lua:2867: a free reroll does not raise the price
@@ -2234,6 +2257,7 @@ void game_shop_reroll()
     game_shop_set_singles();
 
     g_game_state.stats.times_rerolled++;
+    game_save_progress();                   // button_callbacks.lua:2909
 }
 
 void game_remove_card_from_played_hand(int index)
@@ -2493,6 +2517,7 @@ void game_go_to_stage(int stage, int sub_stage)
                     seedrun_end_round(&g_game_state);
                     audio_play_sfx(SFX_WIN, 1.0f);
                     g_game_state.input_focused_zone = INPUT_FOCUSED_ZONE_CASH_OUT_PANEL;
+                    game_save_progress();       // game.lua:3313: before the round is paid out
                     break;
                 }
                 case GAME_SUBSTAGE_INGAME_WON_END:
@@ -2500,7 +2525,12 @@ void game_go_to_stage(int stage, int sub_stage)
                     seedrun_end_round(&g_game_state);
                     audio_play_sfx(SFX_WIN, 1.0f);
                     game_record_run_end(true);
-                    game_delete_save();
+                    // The run goes on behind the panel (state_events.lua:156-167): Continue finds its cash out, as in Endless Mode
+                    g_game_state.sub_stage = GAME_SUBSTAGE_INGAME_WON;
+                    g_game_state.endless = true;
+                    game_save_progress();
+                    g_game_state.endless = false;
+                    g_game_state.sub_stage = GAME_SUBSTAGE_INGAME_WON_END;
                     g_game_state.input_focused_zone = INPUT_FOCUSED_ZONE_YOU_WIN_PANEL;
                     break;
                 }
@@ -2529,8 +2559,8 @@ void game_go_to_stage(int stage, int sub_stage)
                 case GAME_SUBSTAGE_SHOP_MAIN:
                 {
                     bool init = g_game_state.previous_stage != GAME_STAGE_SHOP;
-                    if (init) game_save_checkpoint();   // before the stock is rolled: Continue rolls the same shop
                     game_start_shop(init);
+                    if (init) game_save_live_snapshot();    // game.lua:3171: saved with its stock
                     break;
                 }
                 case GAME_SUBSTAGE_SHOP_BOOSTER_HAND:
@@ -2714,6 +2744,10 @@ void game_update()
 
     bool no_input = automated_event_run();
     event_run();
+    g_game_state.max_jokers = MAX(g_game_state.max_jokers, g_game_state.jokers.joker_count);
+    unlocks_check_run(&g_game_state);
+    unlocks_hand_size(&g_game_state, game_util_get_hand_size());
+    unlocks_tutorial_update(&g_game_state);
 
     game_input_update(no_input);
 

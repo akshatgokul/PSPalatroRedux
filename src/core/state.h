@@ -39,7 +39,6 @@ struct Settings
     int deck;
     int stake;
     bool high_contrast;     // load 8BitDeck_opt2.png (applies on next launch)
-    bool unlock_all;        // all decks/stakes selectable; off = stakes unlock by winning
     bool run_stake_stickers;    // G.SETTINGS.run_stake_stickers: stake stickers on jokers during a run
     bool reduced_motion;        // G.SETTINGS.reduced_motion
 };
@@ -836,6 +835,9 @@ struct GameState
     int challenge;                  // -1 = none, else index into g_challenges (core/challenges.h)
     int inflation;                  // Inflation challenge: +1 to every shop price per buy / pack open 
     bool endless;                   // You Win panel answered with Endless Mode
+    int last_hand_played;           // G.GAME.last_hand_played: GAME_POKER_HAND_*, NONE before the first hand (Blue Seal)
+    int max_jokers;                 // G.GAME.max_jokers: most Jokers held at once this run
+    int resume_pack;                // only while a save is written or read: shop booster slot + 1 that was being opened, 0 = none
     uint8_t joker_pool_flags;       // bit 0: gros_michel_extinct, mirrored from g_joker_types[CAVENDISH].enabled (game.c packs/unpacks)
 
     struct
@@ -859,6 +861,7 @@ struct GameState
         {
             int type;
             int size;
+            int image;
         } opened_booster;
         struct Item booster_items[MAX_ITEM_TYPES];
         int booster_item_count;
